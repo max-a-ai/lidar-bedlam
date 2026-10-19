@@ -32,6 +32,9 @@ from lidar_bedlam.models.selective_attention import (
 from lidar_bedlam.models.vit import VIT_H, ViT, ViTConfig
 
 NUM_JOINTS = NUM_BODY_JOINTS + 1
+# normalised depth (z * size / f_crop) of a 1.7 m person in a crop padded by
+# 1.2: the prior the camera translation head starts from
+NORMALISED_DEPTH_INIT = 1.7 / 1.2
 
 
 @dataclass
@@ -67,6 +70,12 @@ class ModelConfig:
     bev_window: int = 32  # pillar cells (0.4 m) run through the backbone
     bev_roi: int = 4  # stride-2 cells (0.8 m) read around the person
     bev_finetune: bool = False
+    # camera conditioning for the camera-only case: an extra image token
+    # carrying the crop intrinsics (camera_features), and depth predicted
+    # relative to the crop focal length (z = exp(raw) * f / size), so one
+    # appearance maps to one metric depth for every camera
+    camera_token: bool = False
+    normalised_depth: bool = False
 
 
 class TokenPoseHead(nn.Module):
@@ -101,8 +110,18 @@ class TokenPoseHead(nn.Module):
 class SmplHeads(nn.Module):
     """Map group features to SMPL parameters."""
 
-    def __init__(self, dim: int, init_depth_m: float) -> None:
+    def __init__(
+        self,
+        dim: int,
+        init_depth_m: float,
+        init_log_depth: float | None = None,
+    ) -> None:
         super().__init__()
+        log_depth = (
+            float(np.log(init_depth_m))
+            if init_log_depth is None
+            else init_log_depth
+        )
         self.rot_heads = nn.ModuleDict()
         for g in JOINT_GROUPS:
             if not g.joints:
@@ -115,9 +134,7 @@ class SmplHeads(nn.Module):
         self.transl_head = nn.Linear(dim, 3)  # (u_n, v_n, log z)
         nn.init.zeros_(self.transl_head.weight)
         with torch.no_grad():
-            self.transl_head.bias.copy_(
-                torch.tensor([0.0, 0.0, float(np.log(init_depth_m))])
-            )
+            self.transl_head.bias.copy_(torch.tensor([0.0, 0.0, log_depth]))
         self.offset_head = nn.Linear(dim, 3)  # metres from the point centroid
         nn.init.zeros_(self.offset_head.weight)
         nn.init.zeros_(self.offset_head.bias)
@@ -161,13 +178,35 @@ class SmplHeads(nn.Module):
         return r[:, :3], r[:, 3:]
 
 
-def translation_from_raw(raw: Tensor, intrinsics: Tensor, size: int) -> Tensor:
+def camera_features(intrinsics: Tensor, size: int) -> Tensor:
+    """The crop camera as four numbers (B, 4): log focal lengths over the
+    crop size and the principal point offset from the crop centre."""
+    k = intrinsics.float()
+    return torch.stack(
+        [
+            torch.log(k[:, 0, 0].clamp_min(1.0) / size),
+            torch.log(k[:, 1, 1].clamp_min(1.0) / size),
+            k[:, 0, 2] / size - 0.5,
+            k[:, 1, 2] / size - 0.5,
+        ],
+        -1,
+    )
+
+
+def translation_from_raw(
+    raw: Tensor, intrinsics: Tensor, size: int, normalised: bool = False
+) -> Tensor:
     """(u_n, v_n, log z) + crop intrinsics -> camera-frame pelvis position.
 
     ``u_n, v_n`` are offsets from the crop centre in units of half the crop
-    size, so 0 means the pelvis projects to the crop centre.
+    size, so 0 means the pelvis projects to the crop centre. With
+    ``normalised`` the third value is the log of the depth relative to the
+    crop focal length, ``z = exp(raw) * f / size``: a person filling the
+    crop is at the same normalised depth for every camera.
     """
     z = torch.exp(raw[:, 2])
+    if normalised:
+        z = z * intrinsics[:, 0, 0].float() / size
     u = intrinsics[:, 0, 2] + raw[:, 0] * size / 2.0
     v = intrinsics[:, 1, 2] + raw[:, 1] * size / 2.0
     x = (u - intrinsics[:, 0, 2]) / intrinsics[:, 0, 0] * z
@@ -272,7 +311,16 @@ class SelectiveFusionModel(nn.Module):
         else:
             msg = f"unknown trunk {cfg.trunk!r}"
             raise ValueError(msg)
-        self.heads = SmplHeads(cfg.dim, cfg.init_depth_m)
+        self.heads = SmplHeads(
+            cfg.dim,
+            cfg.init_depth_m,
+            float(np.log(NORMALISED_DEPTH_INIT))
+            if cfg.normalised_depth
+            else None,
+        )
+        self.cam_token: nn.Linear | None = (
+            nn.Linear(4, cfg.dim) if cfg.camera_token else None
+        )
         self.tokenizer: nn.Module | None = None
         self.token_head: TokenPoseHead | None = None
         if cfg.pose_head == "token":
@@ -340,6 +388,10 @@ class SelectiveFusionModel(nn.Module):
         else:
             assert self.points is not None and self.decoder is not None
             img = self.image_tokens(batch)
+            if self.cam_token is not None:
+                cam = camera_features(batch["intrinsics"], self.cfg.crop_size)
+                tok = self.cam_token(cam.to(img.dtype))[:, None]
+                img = torch.cat([img, tok], 1)
             pts, _ = self.points(batch["points"])
             if "has_points" in batch:
                 keep = batch["has_points"].to(pts.dtype)[:, None, None]
@@ -356,7 +408,10 @@ class SelectiveFusionModel(nn.Module):
             )
             rots = torch.cat([rots[:, :1], body, rots[:, 22:]], 1)
         transl = translation_from_raw(
-            raw_t, batch["intrinsics"], self.cfg.crop_size
+            raw_t,
+            batch["intrinsics"],
+            self.cfg.crop_size,
+            normalised=self.cfg.normalised_depth,
         )
         if self.cfg.transl_anchor == "points":
             centroid, has_pts = point_centroid(

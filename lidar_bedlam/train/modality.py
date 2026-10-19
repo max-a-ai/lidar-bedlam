@@ -88,3 +88,35 @@ def force_modality(batch: dict[str, Any], modality: str) -> dict[str, Any]:
     if modality == "image":
         return _apply(batch, torch.zeros_like(has_img), has_pts & has_img)
     return _apply(batch, has_img & has_pts, torch.zeros_like(has_pts))
+
+
+@torch.no_grad()
+def modality_diagnostics(
+    pred: dict[str, Any], batch: dict[str, Any]
+) -> dict[str, float]:
+    """Translation error (m) and row count per sensor case of a batch.
+
+    Rows are split into ``both`` / ``img`` / ``pts`` by ``has_image`` and
+    ``has_points``; only rows with a mesh label count. Empty when the batch
+    has no ``has_points`` (no dropout in this run).
+    """
+    if "has_points" not in batch or "transl" not in batch:
+        return {}
+    err = (pred["transl"].float() - batch["transl"].float()).abs().sum(-1)
+    has_img = batch["has_image"].bool()
+    has_pts = batch["has_points"].bool()
+    labelled = batch.get("has_smpl")
+    ok = torch.ones_like(has_img) if labelled is None else labelled.bool()
+    cases = (
+        ("both", has_img & has_pts),
+        ("img", has_img & ~has_pts),
+        ("pts", ~has_img & has_pts),
+    )
+    out: dict[str, float] = {}
+    for name, rows in cases:
+        rows = rows & ok
+        n = int(rows.sum())
+        out[f"diag/{name}/n"] = float(n)
+        if n:
+            out[f"diag/{name}/transl_m"] = float(err[rows].mean())
+    return out

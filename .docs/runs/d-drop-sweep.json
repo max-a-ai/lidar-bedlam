@@ -1,0 +1,20 @@
+{
+  "chain": "d-drop-sweep",
+  "runs": ["d-drop-p15-000", "d-drop-p30-000", "d-drop-p50-000", "d-drop-p30-warm-000", "d-cam-only-000"],
+  "configs": ["configs/d_drop_p15.yaml", "configs/d_drop_p30.yaml", "configs/d_drop_p50.yaml", "configs/d_drop_p30_warm.yaml", "configs/d_cam_only.yaml"],
+  "purpose": "second attempt at one model for camera+LiDAR, camera-only and LiDAR-only. m-modality-dropout-000 failed because the camera-only depth was unlearnable (the model never saw the crop intrinsics) and its metre-scale errors on far Waymo rows wrecked the shared root features. Fix: a camera token with the crop intrinsics and depth predicted relative to the crop focal length (model.camera_token, model.normalised_depth), placement losses of camera-only rows divided by the label depth (loss.transl_relative_no_points), per-case diagnostics diag/{both,img,pts}/transl_m in metrics.jsonl. Then a small sweep over the dropout rate, a warm start from m-boxhead-v3-000, and a camera-only reference.",
+  "submit": "cd /hnvme/workspace/v103fe17-lidar-bedlam && git pull --ff-only && sbatch --job-name=d-drop-sweep --export=ALL,CONFIGS=\"configs/d_drop_p15.yaml configs/d_drop_p30.yaml configs/d_drop_p50.yaml configs/d_drop_p30_warm.yaml configs/d_cam_only.yaml\" lidar_bedlam/slurm/train.sbatch",
+  "prerequisites": [
+    "Helma checkout at origin/main after the push of the camera-fix commit",
+    "outputs/m-boxhead-v3-000/last.pt present on Helma (warm start of d-drop-p30-warm; the path is in its config)"
+  ],
+  "schedule": "5k steps each, batch 2048, eval every 1000 on nine val rows (6000 samples each); one chained job, about 15 min training per run plus evals",
+  "watch": {
+    "val_rows": "waymo_val / sloper4d_test / threedpw_test, each as both sensors, *_img (image only) and *_pts (points only)",
+    "diagnostics": "diag/img/transl_m should fall well below 2 m within the first 1000 steps; if it stays near the initial value the camera path is still not learning",
+    "references": "m-boxhead-v3-000: Waymo 60.3 mm / transl 0.074 / mAP 0.64 (both); v2-abl-lidar-only-000 for *_pts; d-cam-only-000 is the ceiling for *_img; m-modality-dropout-000 (78.8 mm Waymo both, 9 m Waymo img) is the run to beat"
+  },
+  "success": "both-sensor Waymo within 3 mm of m-boxhead-v3; *_pts Waymo within 5 mm of the LiDAR-only ablation; *_img transl under 1.5 m on Waymo and under 0.5 m on SLOPER4D/3DPW; pick the dropout rate by the best worst-case over the nine rows",
+  "on_done": "val plots only; report the nine rows per run against the references; the Debug board group already has rows for all five runs and for m-modality-dropout-000",
+  "prepared": "2026-10-19 by the development session; the monitoring session starts it"
+}

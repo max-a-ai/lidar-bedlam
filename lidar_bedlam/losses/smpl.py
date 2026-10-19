@@ -134,7 +134,21 @@ def _by_convention(
     return torch.cat([err, err_w], 1), torch.cat([mask, mask_w], 1)
 
 
-def joints3d_loss(pred: dict[str, Tensor], batch: dict[str, Tensor]) -> Tensor:
+def camera_row_scale(batch: dict[str, Tensor]) -> Tensor:
+    """Divisor (B,) for metric errors: the label depth (at least 1 m) of
+    rows without points, 1 elsewhere. A camera-only row at 25 m then costs
+    the same relative error as one at 8 m instead of three times the
+    metres. Identity when the batch carries no ``has_points``."""
+    z = batch["transl"][:, 2].abs().clamp_min(1.0)
+    has_pts = batch.get("has_points")
+    if has_pts is None:
+        return torch.ones_like(z)
+    return torch.where(has_pts.bool(), torch.ones_like(z), z)
+
+
+def joints3d_loss(
+    pred: dict[str, Tensor], batch: dict[str, Tensor], relative: bool = False
+) -> Tensor:
     """L1 on 3D joints in the camera frame, convention aware."""
     err, mask = _by_convention(
         pred["joints3d"],
@@ -143,6 +157,8 @@ def joints3d_loss(pred: dict[str, Tensor], batch: dict[str, Tensor]) -> Tensor:
         batch["joints3d_valid"],
         batch.get("joint_convention_id"),
     )
+    if relative:
+        err = err / camera_row_scale(batch)[:, None]
     return _masked_mean(err, mask)
 
 
@@ -163,9 +179,13 @@ def kp2d_loss(
     return _masked_mean(err, mask) if mask.any() else err.sum() * 0
 
 
-def translation_loss(pred: Tensor, batch: dict[str, Tensor]) -> Tensor:
+def translation_loss(
+    pred: Tensor, batch: dict[str, Tensor], relative: bool = False
+) -> Tensor:
     """L1 on the SMPL translation (3D placement) in the camera frame."""
     err = (pred - batch["transl"]).abs().sum(-1)
+    if relative:
+        err = err / camera_row_scale(batch)
     return _masked_mean(err, label_weight(batch))
 
 
@@ -182,10 +202,14 @@ def select_box(pred: dict[str, Tensor], batch: dict[str, Tensor]) -> Tensor:
     return torch.where(waymo, padded, box)
 
 
-def box3d_loss(pred: Tensor, batch: dict[str, Tensor]) -> Tensor:
+def box3d_loss(
+    pred: Tensor, batch: dict[str, Tensor], relative: bool = False
+) -> Tensor:
     """Centre L1 + size L1 + heading (1 - cos) on the 7-vector 3D box."""
     gt = batch["box3d"]
     centre = (pred[:, :3] - gt[:, :3]).abs().sum(-1)
+    if relative:
+        centre = centre / camera_row_scale(batch)
     size = (pred[:, 3:6] - gt[:, 3:6]).abs().sum(-1)
     yaw = 1.0 - torch.cos(pred[:, 6] - gt[:, 6])
     return _masked_mean(centre + size + yaw, batch["has_box3d"])
@@ -232,6 +256,9 @@ class LossWeights:
     token_prior: float = 0.0
     # VQ commitment of the token pose head (only emitted by that head)
     token_commit: float = 0.25
+    # rows without points (modality dropout): placement errors divided by
+    # the label depth, so far camera-only rows do not dominate the batch
+    transl_relative_no_points: bool = True
     crop_size: int = 256
     extra: dict[str, float] = field(default_factory=dict)
 
@@ -260,11 +287,12 @@ class FusionLoss:
     def __call__(
         self, pred: dict[str, Tensor], batch: dict[str, Tensor]
     ) -> tuple[Tensor, dict[str, Tensor]]:
+        rel = self.w.transl_relative_no_points
         parts = smpl_param_loss(pred, batch)
-        parts["joints3d"] = joints3d_loss(pred, batch)
-        parts["transl"] = translation_loss(pred["transl"], batch)
+        parts["joints3d"] = joints3d_loss(pred, batch, relative=rel)
+        parts["transl"] = translation_loss(pred["transl"], batch, relative=rel)
         box = select_box(pred, batch)
-        parts["box3d"] = box3d_loss(box, batch)
+        parts["box3d"] = box3d_loss(box, batch, relative=rel)
         if "kp2d" in pred:
             parts["kp2d"] = kp2d_loss(pred, batch, self.w.crop_size)
         if "box_conf" in pred and "box3d" in pred:

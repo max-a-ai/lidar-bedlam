@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import torch
 
 from lidar_bedlam.train.modality import drop_modalities, force_modality
@@ -86,3 +87,88 @@ def test_fusion_model_substitutes_no_points_token() -> None:
     assert not torch.allclose(full["transl"], only_img["transl"])
     # without points the translation comes from the camera parameterisation
     assert not torch.allclose(only_img["transl"], only_pts["transl"])
+
+
+def test_camera_features_and_normalised_depth_scale_with_focal() -> None:
+    from lidar_bedlam.models.fusion import (
+        camera_features,
+        translation_from_raw,
+    )
+
+    k = torch.tensor([[[500.0, 0, 128], [0, 500, 128], [0, 0, 1]]])
+    k2 = k.clone()
+    k2[:, 0, 0] = k2[:, 1, 1] = 1000.0
+    f = camera_features(torch.cat([k, k2]), 256)
+    assert f.shape == (2, 4)
+    assert torch.allclose(f[:, 2:], torch.zeros(2, 2))  # centred
+    assert (f[1, 0] - f[0, 0]).item() == pytest.approx(
+        torch.log(torch.tensor(2.0)).item()
+    )
+    raw = torch.tensor([[0.0, 0.0, 0.0]])
+    z1 = translation_from_raw(raw, k, 256, normalised=True)[0, 2]
+    z2 = translation_from_raw(raw, k2, 256, normalised=True)[0, 2]
+    assert z1.item() == pytest.approx(500 / 256)
+    assert z2.item() == pytest.approx(2 * z1.item())  # same crop, 2x focal
+    plain = translation_from_raw(raw, k2, 256)[0, 2]
+    assert plain.item() == pytest.approx(1.0)
+
+
+def test_relative_placement_loss_divides_camera_rows_by_depth() -> None:
+    from lidar_bedlam.losses.smpl import camera_row_scale, translation_loss
+
+    batch = {
+        "transl": torch.tensor([[0.0, 0.0, 25.0], [0.0, 0.0, 25.0]]),
+        "has_smpl": torch.tensor([True, True]),
+        "has_points": torch.tensor([True, False]),
+    }
+    scale = camera_row_scale(batch)
+    assert scale.tolist() == [1.0, 25.0]
+    pred = batch["transl"] + torch.tensor([[0.0, 0.0, 5.0], [0.0, 0.0, 5.0]])
+    plain = translation_loss(pred, batch)
+    rel = translation_loss(pred, batch, relative=True)
+    assert plain.item() == pytest.approx(5.0)
+    assert rel.item() == pytest.approx((5.0 + 5.0 / 25.0) / 2)
+    assert translation_loss(
+        pred,
+        {k: v for k, v in batch.items() if k != "has_points"},
+        relative=True,
+    ).item() == pytest.approx(5.0)
+
+
+def test_modality_diagnostics_counts_each_case() -> None:
+    from lidar_bedlam.train.modality import modality_diagnostics
+
+    batch = {
+        "transl": torch.zeros(4, 3),
+        "has_image": torch.tensor([True, True, False, True]),
+        "has_points": torch.tensor([True, False, True, True]),
+        "has_smpl": torch.tensor([True, True, True, False]),
+    }
+    pred = {"transl": torch.ones(4, 3)}
+    d = modality_diagnostics(pred, batch)
+    assert (
+        d["diag/both/n"] == 1 and d["diag/img/n"] == 1 and d["diag/pts/n"] == 1
+    )
+    assert d["diag/img/transl_m"] == pytest.approx(3.0)
+    assert modality_diagnostics(pred, {"transl": torch.zeros(4, 3)}) == {}
+
+
+def test_load_init_weights_is_not_strict(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from lidar_bedlam.train.loop import load_init_weights
+
+    a = torch.nn.Linear(2, 2)
+    b = torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.Linear(2, 1))
+    torch.save(
+        {"model": {f"module.0.{k}": v for k, v in a.state_dict().items()}},
+        tmp_path / "w.pt",
+    )
+    missing, unexpected = load_init_weights(b, tmp_path / "w.pt")
+    assert (missing, unexpected) == (2, 0)
+    lin = torch.nn.Linear(2, 2)
+    c = torch.nn.Sequential(lin)
+    assert load_init_weights(c, tmp_path / "w.pt", skip=("0.bias",)) == (1, 0)
+    assert torch.equal(lin.weight, a.weight)
+    assert not torch.equal(lin.bias, a.bias)
+    first = b[0]
+    assert isinstance(first, torch.nn.Linear)
+    assert torch.equal(first.weight, a.weight)

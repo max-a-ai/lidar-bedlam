@@ -43,7 +43,11 @@ from lidar_bedlam.models.fusion import ModelConfig, SelectiveFusionModel
 from lidar_bedlam.models.selective_attention import SelectiveDecoder
 from lidar_bedlam.models.vit import VIT_H
 from lidar_bedlam.train.config import SourceConfig, TrainConfig, to_dict
-from lidar_bedlam.train.modality import drop_modalities, force_modality
+from lidar_bedlam.train.modality import (
+    drop_modalities,
+    force_modality,
+    modality_diagnostics,
+)
 from lidar_bedlam.train.sampler import MixtureBatchSampler, concat
 from lidar_bedlam.utils.eval_vis import eval_figures
 
@@ -111,12 +115,34 @@ def build_model(cfg: TrainConfig) -> SelectiveFusionModel:
             bev_window=m.bev_window,
             bev_roi=m.bev_roi,
             bev_finetune=m.bev_finetune,
+            camera_token=m.camera_token,
+            normalised_depth=m.normalised_depth,
         )  # fmt: skip
     )
     if model.decoder is not None:
         assert isinstance(model.decoder, SelectiveDecoder)
         model.decoder.set_gate_mode(m.gate_mode)
     return model
+
+
+def load_init_weights(
+    model: nn.Module, path: Path, skip: tuple[str, ...] = ()
+) -> tuple[int, int]:
+    """Warm-start ``model`` from a checkpoint's weights (not strict).
+
+    Tensors whose name starts with one of ``skip`` keep their
+    initialisation. Returns how many of the model's tensors were left at
+    init and how many checkpoint tensors the model does not have.
+    """
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    weights = state.get("model", state)
+    weights = {
+        k.removeprefix("module."): v
+        for k, v in weights.items()
+        if not k.removeprefix("module.").startswith(skip)
+    }
+    missing, unexpected = model.load_state_dict(weights, strict=False)
+    return len(missing), len(unexpected)
 
 
 def to_device(batch: dict[str, Any], device: torch.device) -> dict[str, Any]:
@@ -155,6 +181,19 @@ class Trainer:
             torch.cuda.set_device(self.device)
         torch.manual_seed(cfg.seed + self.rank)
         self.model = build_model(cfg).to(self.device)
+        if cfg.init_from:
+            # the translation head's bias is a log depth in the old
+            # parameterisation; with normalised depth it starts fresh
+            skip = (
+                ("heads.transl_head.",) if cfg.model.normalised_depth else ()
+            )
+            n_missing, n_unexpected = load_init_weights(
+                self.model, Path(cfg.init_from), skip
+            )
+            self._log(
+                f"warm start from {cfg.init_from}: {n_missing} tensors "
+                f"left at init, {n_unexpected} ignored"
+            )
         self.ddp: nn.Module = (
             DistributedDataParallel(
                 self.model,
@@ -455,6 +494,7 @@ class Trainer:
                         "perf/samples_per_s": cfg.optim.batch_size / dt,
                         "perf/peak_mem_gib": mem,
                         **{f"train/{k}": float(v) for k, v in parts.items()},
+                        **modality_diagnostics(pred, tensors_only(b)),
                     }
                 )
             if (

@@ -68,6 +68,10 @@ class ModelSection:
     bev_window: int = 32
     bev_roi: int = 4
     bev_finetune: bool = False
+    # camera conditioning (models.fusion): intrinsics token and depth
+    # relative to the crop focal length; needed for the camera-only case
+    camera_token: bool = False
+    normalised_depth: bool = False
 
 
 @dataclass
@@ -114,6 +118,8 @@ class LossSection:
     pose_prior: float = 0.0  # unobserved joints of rows without a mesh label
     token_prior: float = 0.0  # tokenizer round-trip distance, mesh-less rows
     token_commit: float = 0.25  # VQ commitment of the token pose head
+    # rows without points: placement errors divided by the label depth
+    transl_relative_no_points: bool = True
 
 
 @dataclass
@@ -124,6 +130,9 @@ class TrainConfig:
     seed: int = 0
     body_models: str = "resources/data/generated/body_models"
     checkpoint_root: str = "outputs"  # one directory per run
+    # warm start: model weights of another run's checkpoint (not resumed:
+    # optimiser and step start fresh; new parameters stay at init)
+    init_from: str = ""
     wandb_entity: str = "erik_hm"
     wandb_project: str = "lidar-bedlam"
     wandb_mode: str = "offline"
