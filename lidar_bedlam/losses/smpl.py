@@ -202,6 +202,41 @@ def select_box(pred: dict[str, Tensor], batch: dict[str, Tensor]) -> Tensor:
     return torch.where(waymo, padded, box)
 
 
+GROUND_TOLERANCE_M = 0.05  # box labels are padded by about this much
+
+
+def mesh_bottom(vertices: Tensor) -> Tensor:
+    """Lowest point of each mesh (B,) in the camera frame (y points down,
+    so the bottom is the largest y)."""
+    return vertices[..., 1].amax(1)
+
+
+def ground_box_loss(
+    vertices: Tensor, batch: dict[str, Tensor], tol: float = GROUND_TOLERANCE_M
+) -> Tensor:
+    """The mesh bottom sits at the labelled box bottom, the ground under
+    the feet: L1 in metres beyond ``tol`` on rows with a 3D box."""
+    gt = batch["box3d"]
+    gt_bottom = gt[:, 1] + gt[:, 4] / 2
+    err = ((mesh_bottom(vertices) - gt_bottom).abs() - tol).clamp_min(0.0)
+    return _masked_mean(err, batch["has_box3d"])
+
+
+def ground_lidar_loss(
+    vertices: Tensor,
+    batch: dict[str, Tensor],
+    margin: float = GROUND_TOLERANCE_M,
+) -> Tensor:
+    """Label-free: the mesh bottom may not be above the lowest LiDAR return
+    on the person (a beam can hit the shin, never below the sole). Hinge in
+    metres beyond ``margin`` on rows with valid points."""
+    pts_y = batch["points"][..., 1].float()
+    valid = batch["points_valid"].bool()
+    lowest = torch.where(valid, pts_y, torch.full_like(pts_y, -1e9)).amax(1)
+    floating = (lowest - mesh_bottom(vertices) - margin).clamp_min(0.0)
+    return _masked_mean(floating, valid.any(1))
+
+
 def box3d_loss(
     pred: Tensor, batch: dict[str, Tensor], relative: bool = False
 ) -> Tensor:
@@ -259,6 +294,10 @@ class LossWeights:
     # rows without points (modality dropout): placement errors divided by
     # the label depth, so far camera-only rows do not dominate the batch
     transl_relative_no_points: bool = True
+    # feet on the ground: mesh bottom at the labelled box bottom, and never
+    # above the lowest LiDAR return (losses.smpl.ground_*_loss)
+    ground_box: float = 0.0
+    ground_lidar: float = 0.0
     crop_size: int = 256
     extra: dict[str, float] = field(default_factory=dict)
 
@@ -297,6 +336,10 @@ class FusionLoss:
             parts["kp2d"] = kp2d_loss(pred, batch, self.w.crop_size)
         if "box_conf" in pred and "box3d" in pred:
             parts["box_conf"] = box_conf_loss(pred["box_conf"], box, batch)
+        if "vertices" in pred and self.w.ground_box > 0:
+            parts["ground_box"] = ground_box_loss(pred["vertices"], batch)
+        if "vertices" in pred and self.w.ground_lidar > 0:
+            parts["ground_lidar"] = ground_lidar_loss(pred["vertices"], batch)
         parts.update(self._surface_terms(pred, batch))
         parts.update(self._mesh_terms(pred, batch))
         if self.prior is not None and self.w.pose_prior > 0:

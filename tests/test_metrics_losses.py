@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import torch
 
 from lidar_bedlam.losses.smpl import FusionLoss, as_rotmats, rodrigues
@@ -197,3 +198,53 @@ def test_pose_prior_is_zero_at_the_mean_and_masked(tmp_path) -> None:  # type: i
     from lidar_bedlam.losses.smpl import _masked_mean
 
     assert float(_masked_mean(energy, ~batch["has_smpl"])) < 1e-4
+
+
+def test_ground_losses_penalise_floating_only() -> None:
+    from lidar_bedlam.losses.smpl import ground_box_loss, ground_lidar_loss
+
+    # two meshes of 4 vertices: bottom (max y) at 1.0 m and at 0.6 m
+    verts = torch.zeros(2, 4, 3)
+    verts[0, :, 1] = torch.tensor([0.0, 0.5, 1.0, 0.2])
+    verts[1, :, 1] = torch.tensor([0.0, 0.5, 0.6, 0.2])
+    batch = {
+        # box bottom = cy + h/2 = 0.1 + 0.9 = 1.0 for both rows
+        "box3d": torch.tensor([[0.0, 0.1, 8.0, 0.6, 1.8, 0.6, 0.0]] * 2),
+        "has_box3d": torch.tensor([True, True]),
+        # lowest return at y = 1.0 (the sole) for both rows
+        "points": torch.tensor([[[0.0, 1.0, 8.0], [0.0, 0.3, 8.0]]] * 2),
+        "points_valid": torch.ones(2, 2, dtype=torch.bool),
+    }
+    box = ground_box_loss(verts, batch)
+    lidar = ground_lidar_loss(verts, batch)
+    # row 0 is grounded (0 beyond the tolerance), row 1 floats by 0.4 m
+    assert box.item() == pytest.approx((0.0 + (0.4 - 0.05)) / 2)
+    assert lidar.item() == pytest.approx((0.0 + (0.4 - 0.05)) / 2)
+    # sinking below the lowest return is not a LiDAR violation
+    verts[1, :, 1] += 0.8  # bottom at 1.4 m
+    assert ground_lidar_loss(verts, batch).item() == pytest.approx(0.0)
+    assert ground_box_loss(verts, batch).item() == pytest.approx(
+        (0.4 - 0.05) / 2
+    )
+    # rows without a box or without points contribute nothing
+    batch["has_box3d"] = torch.tensor([False, False])
+    batch["points_valid"] = torch.zeros(2, 2, dtype=torch.bool)
+    assert ground_box_loss(verts, batch).item() == 0.0
+    assert ground_lidar_loss(verts, batch).item() == 0.0
+
+
+def test_summary_reports_floating_height() -> None:
+    from lidar_bedlam.metrics.protocol import SampleMetrics, summarize
+
+    def s(ground: float) -> SampleMetrics:
+        return SampleMetrics(
+            "k", "d", 1.0, 1.0, 1.0, 0.1, 10.0, 0.5, 0.5, ground_m=ground
+        )
+
+    r = summarize([s(-0.2), s(0.1), s(float("nan"))])
+    assert r.float_m == pytest.approx(0.1)  # (0.2 + 0) / 2
+    assert r.ground_abs_m == pytest.approx(0.15)
+    assert (
+        summarize([s(float("nan"))]).float_m
+        != summarize([s(float("nan"))]).float_m
+    )  # nan

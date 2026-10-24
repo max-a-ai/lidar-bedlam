@@ -120,6 +120,9 @@ class LossSection:
     token_commit: float = 0.25  # VQ commitment of the token pose head
     # rows without points: placement errors divided by the label depth
     transl_relative_no_points: bool = True
+    # feet on the ground (losses.smpl.ground_*_loss), off by default
+    ground_box: float = 0.0
+    ground_lidar: float = 0.0
 
 
 @dataclass

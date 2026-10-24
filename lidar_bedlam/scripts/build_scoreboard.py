@@ -197,7 +197,10 @@ GROUPS: list[Group] = [
             ("box head + gate none (plain sum)", ["m-gate-none-000"]),
             ("box head + LiDAR chamfer term", ["m-chamfer-000"]),
             ("box head + pose prior 0.05", ["m-prior-000"]),
-            ("box head, first test (t-short-boxhead)", ["t-short-boxhead-000"]),
+            (
+                "box head, first test (t-short-boxhead)",
+                ["t-short-boxhead-000"],
+            ),
             (MAIN + MAIN_NOTE, MAIN_RUN),
         ],
         pending=True,
@@ -212,16 +215,24 @@ GROUPS: list[Group] = [
         "head throughout; kp = Waymo keypoints only.",
         [
             ("pseudo-GT v3 (root term, joint offsets)", ["m-boxhead-v3-000"]),
+            ("dropout p=0.5 warm, 15k (one model, 3 sensor cases)", ["m-drop-p50-warm-000"]),
+            ("dropout p=0.5 warm + ground terms, 15k", ["m-drop-p50-warm-ground-000"]),
             ("token prior, kp", ["d-token-prior-kp-000"]),
             ("token prior, pseudo-GT v3", ["d-token-prior-v3-000"]),
             ("token head, kp", ["d-token-head-kp-000"]),
             ("token head, pseudo-GT v3", ["d-token-head-v3-000"]),
             ("BEV trunk dummy (HEAL pillars, 5k)", ["d-bev-dummy-000"]),
-            ("modality dropout p=0.3 (15k, no camera fix)", ["m-modality-dropout-000"]),
+            (
+                "modality dropout p=0.3 (15k, no camera fix)",
+                ["m-modality-dropout-000"],
+            ),
             ("dropout p=0.15 + camera fix (5k)", ["d-drop-p15-000"]),
             ("dropout p=0.3 + camera fix (5k)", ["d-drop-p30-000"]),
             ("dropout p=0.5 + camera fix (5k)", ["d-drop-p50-000"]),
-            ("dropout p=0.3, warm from m-boxhead-v3 (5k)", ["d-drop-p30-warm-000"]),
+            (
+                "dropout p=0.3, warm from m-boxhead-v3 (5k)",
+                ["d-drop-p30-warm-000"],
+            ),
             ("camera-only reference + camera fix (5k)", ["d-cam-only-000"]),
             ("box head, kp (reference)", ["m-boxhead-kp-000"]),
             ("box head, pseudo-GT v2 (reference)", ["m-boxhead-000"]),
@@ -413,7 +424,8 @@ def waymo_labels(root: Path, run: str) -> str | None:
         if src.get("name") != "waymo":
             continue
         tags = {
-            WAYMO_LABEL_DIRS.get(Path(d).name, "?") for d in src.get("dirs", [])
+            WAYMO_LABEL_DIRS.get(Path(d).name, "?")
+            for d in src.get("dirs", [])
         }
         return "+".join(sorted(tags))
     return None

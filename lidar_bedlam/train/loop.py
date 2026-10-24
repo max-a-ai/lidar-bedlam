@@ -542,13 +542,15 @@ class Trainer:
                     f"val/{name}/transl_err": r.transl_err_m,
                     f"val/{name}/map": r.map,
                     f"val/{name}/mean_iou": r.mean_iou,
+                    f"val/{name}/float_m": r.float_m,
+                    f"val/{name}/ground_abs_m": r.ground_abs_m,
                 }
             )
             self._log(
                 f"val {name}: n={r.n} mpjpe {r.mpjpe:.1f} "
                 f"pa {r.pa_mpjpe:.1f} abs {r.abs_mpjpe:.1f} "
                 f"transl {r.transl_err_m:.3f} m "
-                f"mAP {r.map:.3f}"
+                f"mAP {r.map:.3f} float {r.float_m:.3f} m"
             )
         try:
             figures = eval_figures(

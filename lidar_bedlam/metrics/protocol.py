@@ -41,6 +41,9 @@ class SampleMetrics:
     box_conf: float
     pve: float = float("nan")
     n_joints: int = 0
+    # mesh bottom minus labelled box bottom (m, camera y down): negative
+    # means the body floats above the ground, positive that it sinks
+    ground_m: float = float("nan")
 
 
 @dataclass
@@ -57,6 +60,8 @@ class MetricSummary:
     map: float
     mean_iou: float
     by_distance: dict[str, float] = field(default_factory=dict)
+    float_m: float = float("nan")  # mean height above the box bottom
+    ground_abs_m: float = float("nan")  # mean |mesh bottom - box bottom|
 
 
 def _to_np(t: torch.Tensor) -> FloatArray:
@@ -86,6 +91,11 @@ def sample_metrics(
     gt_box = _to_np(_t(batch["box3d"]))
     gt_transl = _to_np(_t(batch["transl"]))
     has_smpl = _t(batch["has_smpl"]).cpu().numpy().astype(bool)
+    has_box = (
+        _t(batch["has_box3d"]).cpu().numpy().astype(bool)
+        if "has_box3d" in batch
+        else np.zeros(len(verts), dtype=bool)
+    )
     conventions = batch["joint_convention"]
     keys, datasets = batch["key"], batch["dataset"]
     out = []
@@ -123,6 +133,11 @@ def sample_metrics(
             iou=iou3d(box, gt_box[i], CAMERA_UP_AXIS),
             box_conf=float(conf[i]),
             n_joints=int(valid.sum()),
+            ground_m=float(
+                verts[i][:, 1].max() - (gt_box[i][1] + gt_box[i][4] / 2)
+            )
+            if has_box[i]
+            else float("nan"),
         )
         if has_smpl[i]:
             # per-vertex error, root-relative like MPJPE: the GT mesh comes
@@ -172,6 +187,8 @@ def summarize(
         err = np.array([float("nan")])
         depth = np.array([float("nan")])
     pves = np.array([s.pve for s in samples])
+    ground = np.array([s.ground_m for s in samples])
+    grounded = ground[np.isfinite(ground)]
     return MetricSummary(
         n=len(samples),
         mpjpe=float(np.nanmean([s.mpjpe for s in samples])),
@@ -185,4 +202,10 @@ def summarize(
         map=float(np.mean(list(ap.values()))),
         mean_iou=float(ious.mean()),
         by_distance=error_by_distance(err, depth, bins),
+        float_m=float(np.clip(-grounded, 0, None).mean())
+        if len(grounded)
+        else float("nan"),
+        ground_abs_m=float(np.abs(grounded).mean())
+        if len(grounded)
+        else float("nan"),
     )

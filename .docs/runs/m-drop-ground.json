@@ -1,0 +1,20 @@
+{
+  "chain": "m-drop-ground",
+  "runs": ["m-drop-p50-warm-000", "m-drop-p50-warm-ground-000"],
+  "configs": ["configs/m_drop_p50_warm.yaml", "configs/m_drop_p50_warm_ground.yaml"],
+  "purpose": "(1) the dropout sweep's best setting at full length: warm start from m-boxhead-v3-000, p = 0.5 each, camera fix, 15k steps; the candidate for one model that serves camera+LiDAR, camera-only and LiDAR-only. (2) the same run plus the ground terms (mesh bottom at the labelled box bottom, never above the lowest LiDAR return) against floating bodies. Every eval now reports val/<source>/float_m (mean height of the mesh bottom above the box bottom, m) and ground_abs_m, so the pair shows what the terms do.",
+  "submit": "cd /hnvme/workspace/v103fe17-lidar-bedlam && git pull --ff-only && sbatch --job-name=m-drop-ground --export=ALL,CONFIGS=\"configs/m_drop_p50_warm.yaml configs/m_drop_p50_warm_ground.yaml\" lidar_bedlam/slurm/train.sbatch",
+  "prerequisites": [
+    "Helma checkout at origin/main after the push of the ground-loss commit",
+    "outputs/m-boxhead-v3-000/last.pt present on Helma (warm start, path in the configs)"
+  ],
+  "schedule": "15k steps each, batch 2048, lr 1e-4, eval every 1000 on nine val rows (6000 samples each); one chained job",
+  "watch": {
+    "val_rows": "waymo_val / sloper4d_test / threedpw_test, each as both sensors, *_img, *_pts; plus float_m per row",
+    "sweep_baseline_5k": "d-drop-p30-warm-000: Waymo both 66.4 mm / 0.081 m / mAP 0.58, img 96.7 / 1.18, pts 104.6 / 0.11 / 0.52",
+    "references": "m-boxhead-v3-000 60.3 / 0.074 / 0.64 (both); v2-abl-lidar-only-000 about 60 (pts ceiling); d-cam-only-000 93.6 / 1.12 (img ceiling)"
+  },
+  "success": "run 1: Waymo both within 5 mm of m-boxhead-v3, pts within 20 mm of the LiDAR-only ablation, img within 5 mm of d-cam-only; run 2: float_m clearly below run 1 on all nine rows with both-sensor MPJPE within 2 mm of run 1",
+  "on_done": "mains: full-set eval; report the nine rows and float_m for both runs; board rows exist in the mains group. Also worth one eval_runs pass on m-boxhead-v3-000 to get its float_m as the baseline of how much bodies hover today",
+  "prepared": "2026-10-24 by the development session; the monitoring session starts it"
+}
