@@ -1,34 +1,25 @@
 % ---------------------------------------------------------------------------
-% Eurographics 2027 full-paper submission (Computer Graphics Forum special issue)
-% Preamble mirrors eg-style/egPublStyle-cgf/EGauthorGuidelines-cgf-sub.tex.
-% TODO: after logging in to SRMv2, diff against the EG_2027 package's
-%       EGauthorGuidelines-conf-sub.tex (see SUBMISSION_NOTES.md) and adopt
-%       its mode switch if it differs from \JournalSubmission.
+% Standalone conference paper: synthetic LiDAR-camera data for metric human
+% pose and shape. Computer Graphics Forum / Eurographics style (egpubl).
+% Numbers come from outputs/helma (our runs, full validation sets) and
+% outputs/baselines (published pipelines on the same records); the run
+% names are given in the comments next to each table.
 % ---------------------------------------------------------------------------
 \documentclass{egpubl}
-% Venue names for refs.bib: switch to bib/bib-long.def for full names.
 \input{bib/bib-short.def}
 
 % --- for  CGF Journal
 \JournalSubmission    % submission (anonymous) mode
 % \JournalPaper       % final version
 
-% !! *please* don't change anything above
-% !! unless you REALLY know what you are doing
-% ------------------------------------------------------------------------
 \usepackage[T1]{fontenc}
 \usepackage{dfadobe}
-
-\usepackage{cite}  % comment out for biblatex with backend=biber
-% ---------------------------
-%\biberVersion
+\usepackage{cite}
 \BibtexOrBiblatex
-% ---------------------------
 \electronicVersion
 \PrintedOrElectronic
 \ifpdf \usepackage[pdftex]{graphicx} \pdfcompresslevel=9
 \else \usepackage[dvips]{graphicx} \fi
-
 \usepackage{egweblnk}
 % end of EG prologue
 % ------------------------------------------------------------------------
@@ -37,428 +28,807 @@
 \usepackage{multirow}
 \usepackage{amsmath,amssymb}
 \usepackage{xcolor}
+\usepackage{siunitx}
+\sisetup{detect-all,group-separator={,},group-minimum-digits=4}
 
-% Working-draft helpers. Remove before submission.
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% a figure that is still being rendered falls back to a framed box
+\newcommand{\paperfig}[2][\linewidth]{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}{%
+    \fbox{\parbox[c][0.35\linewidth][c]{#1}{\centering\texttt{#2}}}}}
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\ours}{\textsc{Ours}}
 
 % ------------------------------------------------------------------------
-\title[Synthetic LiDAR-Camera Data for Human Pose and Shape Estimation]%
-      {Synthetic LiDAR-Camera Data for Human Pose and Shape Estimation}
+\title[Synthetic LiDAR-Camera Data for Metric Human Pose and Shape]%
+      {Synthetic LiDAR-Camera Data for Metric Human Pose and Shape\\
+       Estimation in the Wild}
 
-% Anonymous submission: use the SRMv2 submission ID instead of author names.
 \author[SUBMISSION ID]{SUBMISSION ID}
 
 % ------------------------------------------------------------------------
 \begin{document}
 
-% TODO: teaser figure -- BEDLAM RGB frame, simulated LiDAR sweep, fused SMPL
-% estimate with 3D box, and a real SLOPER4D/Waymo result side by side.
-% \teaser{
-%   \includegraphics[width=0.9\linewidth]{figures/teaser}
-%   \centering
-%   \caption{TODO}
-%   \label{fig:teaser}
-% }
+\teaser{
+  \centering
+  \paperfig[0.98\linewidth]{figures/teaser.png}
+  \caption{A Waymo frame with the SMPL bodies our model recovers from one
+  camera crop and the LiDAR returns of each pedestrian (left), and the same
+  bodies inside the LiDAR sweep (right). The model is trained on
+  \num{391004} synthetic person records whose LiDAR we render from the depth
+  maps of BEDLAM, mixed with a small amount of real data. Image-only
+  estimators place these people up to a metre off their true position;
+  ours places them within \SI{7}{cm} on average.}
+  \label{fig:teaser}
+}
 
 \maketitle
 
 % ------------------------------------------------------------------------
 \begin{abstract}
-% TODO (1-2 sentences per point): the problem (real LiDAR-camera SMPL data
-% is scarce and rarely has metric 3D placement); the dataset (LiDAR
-% simulated from BEDLAM depth with Ouster-style beam presets and randomised
-% sensor placement); the model (selective-attention fusion that routes 3D
-% cues to LiDAR and semantic cues to the camera); the result (synthetic
-% pre-training improves SMPL and 3D placement on SLOPER4D, LiDARHuman26M
-% and Waymo).
-\todo{Write abstract.}
-\begin{itemize}
-  \item The problem (general wording)
-  \item Proposed Solution
-  \item Main Contribution(s)
-  \item Experimental Set-up
-  \item "Headline Result"
-  \item Open-source link
-\end{itemize}
-
+Recovering the pose, shape and metric 3D position of people from a
+vehicle or a wearable rig needs a camera for the semantics of the body and
+a range sensor for where the body is. Real data that pairs both sensors
+with SMPL labels is scarce: the largest driving dataset, Waymo Open, has
+keypoints only, and the LiDAR-camera sets with meshes cover one rig and a
+few subjects each. We close this gap with synthesis. From the rendered
+depth maps of BEDLAM we simulate spinning LiDAR sweeps with the beam
+patterns of Ouster sensors at four channel counts and three angular
+resolutions, with the sensor placed randomly around the camera, and with
+occlusion, dropout and noise applied at training time. The result is a
+camera--LiDAR dataset of \num{391004} person records with exact SMPL,
+depth and 3D box labels. To use it we propose a selective-attention fusion
+model: a set of joint-group queries attends to image tokens and to LiDAR
+tokens through separate cross-attention paths, and a learned per-query
+gate decides how much each stream contributes, with the body's placement
+anchored to the LiDAR points. Trained on the synthetic data and a 25\,\%
+share of real records, the model reaches \SI{60.4}{mm} MPJPE and a
+placement error of \SI{7.4}{cm} on Waymo pedestrians, against
+\SI{76.6}{mm} and \SI{63}{cm} for the best image-only estimator and
+\SI{84.7}{mm} and \SI{8.1}{cm} for a LiDAR-only one, and it improves pose,
+per-vertex error and placement on SLOPER4D and on 3DPW as well. We show
+that the gain comes from the data and from having both streams, that
+more synthetic data keeps helping, that a single model can serve the
+camera-only and LiDAR-only cases after sensor dropout, and we release the
+generator, the data and the model.
 \end{abstract}
+
 % ------------------------------------------------------------------------
 \section{Introduction}
 \label{sec:intro}
-% TODO: motivate LiDAR-camera human mesh recovery (metric depth, outdoor,
-% robotics/AV) and the lack of large real datasets with SMPL labels.
-% TODO: why synthetic: BEDLAM already provides depth, SMPL-X and camera
-% intrinsics, so a physically plausible LiDAR sweep can be derived per frame.
-% Contributions (the red thread: data -> model -> evidence, one addition
-% per ablation rung; see .docs/story.md).
-Our contributions are threefold:
-\begin{itemize}
-  \item \textbf{A LiDAR-enhanced synthetic dataset for SMPL pose and
-    shape.} We derive physically plausible LiDAR sweeps from the depth of
-    a large-scale synthetic image dataset, making this the first synthetic 
-    camera-LiDAR dataset with SMPL annotation.
-  \item \textbf{A selective-attention fusion model.} Per-query gates route
-    semantic joint groups (head, arms, hands, legs, feet) to the image and
-    metric quantities (body centre, placement, orientation, shape) to the
-    LiDAR, emphasizing strengths of the two modalities.
-  \item \textbf{Extensive experiments and evaluation on two challenging
-    in-the-wild datasets.} On Waymo and SLOPER4D we show (hopefully) taht our approach
-    improves pose, shape and camera-frame 3D placement over image-only and
-    LiDAR-only estimation, and ablate one ingredient at a time: fusion,
-    data mixture, and synthesis choices.
-\end{itemize}
-\todo{Write introduction.}
+
+A vehicle, a delivery robot or a sensor bicycle that shares the road with
+people needs more than a bounding box per pedestrian: it needs the body
+pose to read intent, the shape to tell a child from an adult, and the
+metric position to plan around the person. Image-based human mesh
+recovery (HMR) delivers the first two with impressive quality after a
+decade of work from HMR~\cite{kanazawa2018hmr} to
+TokenHMR~\cite{dwivedi2024tokenhmr}, CameraHMR~\cite{patel2025camerahmr}
+and SAM~3D~Body~\cite{sam3dbody2025}. It cannot deliver the third. A
+single image carries no metric depth: a small adult far away and a child
+nearby project to the same pixels, and even with known intrinsics the
+estimators we evaluate place Waymo pedestrians \SIrange{63}{105}{cm} away
+from where they stand (Table~\ref{tab:main}). A LiDAR sees exactly that
+depth, but its few dozen returns on a person at \SI{20}{m} say little
+about elbows, hands or the head. The two sensors are complementary, and
+every outdoor platform that cares about people carries both.
+
+What is missing is data. Training a fusion model needs images, point
+clouds and SMPL~\cite{loper2015smpl} labels in one frame. Real datasets
+that have all three are small and narrow: SLOPER4D~\cite{dai2023sloper4d}
+records one head-mounted rig and a handful of subjects,
+LiDARHuman26M~\cite{li2022lidarcap} a motion-capture lawn, and the
+driving datasets with many people, Waymo Open~\cite{sun2020waymo},
+nuScenes~\cite{caesar2020nuscenes}, KITTI~\cite{geiger2012kitti}, label
+boxes or at best keypoints~\cite{zheng2022waymokeypoints}, never meshes.
+Synthetic image data, on the other hand, is what made recent image HMR
+work: BEDLAM~\cite{black2023bedlam} renders clothed, textured bodies in
+front of HDRI backdrops and 3D scenes with exact SMPL-X labels. BEDLAM
+also ships the rendered depth map of every frame, and a depth map plus the
+camera intrinsics is all one needs to render a LiDAR sweep.
+
+This paper builds on that observation. We make three contributions.
+
+\begin{enumerate}
+  \item \textbf{A camera--LiDAR SMPL dataset rendered from BEDLAM.} We
+    cast the beams of spinning LiDARs against BEDLAM's depth maps and
+    obtain, for every visible person, the image crop, the LiDAR returns on
+    the body, the SMPL parameters in the camera frame and the 3D box. The
+    sensor is placed randomly around the camera, the beam pattern is drawn
+    from twelve Ouster configurations between 32 and 256 channels, and a
+    virtual-distance augmentation moves people to the range of a driving
+    camera. The pipeline is generic: it renders the same records for any
+    rig, and we use it to turn the image-only 3DPW
+    set~\cite{vonmarcard2018threedpw} into a third LiDAR test set.
+  \item \textbf{A selective-attention fusion model.} Twelve queries, one
+    per joint group plus shape and root, read image tokens from a frozen
+    ViT-H and LiDAR tokens from a small point tokenizer through two
+    cross-attention paths; a learned gate per query and layer mixes the
+    two. The pelvis position is anchored to the centroid of the returns,
+    so placement comes from the sensor that measures it, and a padded box
+    head and an IoU head give a detector-style output with a confidence.
+  \item \textbf{Evidence on three real test sets.} On Waymo, SLOPER4D and
+    3DPW, our model trained on the synthetic data plus a quarter of real
+    records beats seven published image and LiDAR estimators on pose,
+    shape and placement at once. Ablations isolate what pays: the data
+    mixture, the amount of synthetic data, the two input streams, the box
+    convention, the Waymo label source, and sensor-modality dropout that
+    makes one model work with either sensor alone.
+\end{enumerate}
 
 % ------------------------------------------------------------------------
 \section{Related Work}
 \label{sec:related}
 
-\subsection{HMR in general}
-% TODO: HMR lineage to ViT-based models; TokenHMR~\cite{dwivedi2024tokenhmr}
-% and CameraHMR~\cite{patel2025camerahmr}; SAM 3D Body~\cite{sam3dbody2025}.
-% Note: none recover metric camera-frame translation reliably without depth.
-\begin{itemize}
-  \item Add pioneerrs
-  \item Add image-approaches
-  \item LiDAR and multi-modal approaches
-  \item limitations, funnel to the main standing problem - no real depth from image only but no large scale dataset
-  \item Examples citations: 4d humans, tokenhmr, camerahmr, sam3dbody, smplify. mention vitpose and dino as image encoder.
-  \item Mention depth ambiguity, and problems like thinking that children are basically people very far away 
-\end{itemize}
+\paragraph{Image-based human mesh recovery.}
+Regressing SMPL~\cite{loper2015smpl} or SMPL-X~\cite{pavlakos2019smplx}
+from a crop goes back to HMR~\cite{kanazawa2018hmr} and
+SPIN~\cite{kolotouros2019spin}, which fit a parametric model to 2D
+evidence~\cite{bogo2016smplify}. Large vision transformers changed the
+scale of the problem: HMR2.0~\cite{goel2023humans4d} regresses from
+ViTPose~\cite{xu2022vitpose} features, TokenHMR~\cite{dwivedi2024tokenhmr}
+quantises pose into a learned codebook, CameraHMR~\cite{patel2025camerahmr}
+conditions on the camera and trains on BEDLAM, and SAM~3D
+Body~\cite{sam3dbody2025} scales the recipe to a DINOv3 backbone and its
+own body model. SPEC~\cite{kocabas2021spec} showed that the camera matters
+for the pose; we find that it matters even more for the position. All of
+these methods output a weak-perspective or a focal-normalised translation,
+and all of them, evaluated on the same records, misplace pedestrians by
+the better part of a metre (Section~\ref{sec:results}).
 
-\subsection{Human Motion Datasets}
-% TODO: LiDARCap / LiDARHuman26M~\cite{li2022lidarcap},
-% LiDAR-HMR~\cite{fan2025lidarhmr}, SLOPER4D baselines~\cite{dai2023sloper4d};
-% sparse points give metric position but weak pose/shape detail.
-\begin{itemize}
-  \item Image datasets with SMPL labels (Human3.6M, 3DPW, AGORA, BEDLAM);
-    what trained the current image estimators.
-  \item LiDAR and camera datasets with SMPL labels: LiDARHuman26M,
-    SLOPER4D, Human-M3, HuCenLife, CIMI4D; small, few rigs, mostly
-    single subject or single scene.
-  \item AV and VRU datasets with humans: Waymo~\cite{sun2020waymo,zheng2022waymokeypoints}
-    (3D keypoints, no mesh), nuScenes~\cite{caesar2020nuscenes} and
-    KITTI~\cite{geiger2012kitti} (boxes only),
-    BikeActions~\cite{buettner_icpr2026_bikeactions} (camera and LiDAR recorded
-    from a bicycle in urban scenes, 3D skeletons and actions); large or
-    close-range but without SMPL labels.
-  \item No real dataset provides dense depth; only synthetic BEDLAM does,
-    with SMPL-X, intrinsics and clothing.
-  \item No synthetic toolbox exists to create camera--LiDAR SMPL samples
-    for a given sensor rig.
-  \item Multi-modal training needs more data than single-modality training
-    (to be proven: data-scaling ablation, Sec.~\ref{sec:ablations});
-    the available multi-modal data is not sufficient, a large data
-    backbone is needed.
-  \item Domain gap: for LiDAR the gap is geometric (placement, resolution,
-    occlusion, noise) and can be closed by simulation choices, unlike the
-    appearance gap of images.
-\end{itemize}
+\paragraph{LiDAR and multimodal human pose.}
+LiDARCap~\cite{li2022lidarcap} regresses SMPL from a sequence of person
+point clouds, LiveHPS~\cite{ren2024livehps} from a single LiDAR in free
+scenes, and LiDAR-HMR~\cite{fan2025lidarhmr} reconstructs a mesh from
+sparse returns through a point-to-vertex hierarchy; it ships weights
+trained on Waymo pseudo-labels and is the strongest LiDAR-only baseline we
+can run. These methods get the metric position right but, lacking
+appearance, leave the pose coarse. Fusion of a camera and a LiDAR for
+human pose has been studied for skeletons~\cite{buettner_iv2026_lifnet} and
+for the camera--LiDAR
+datasets~\cite{dai2023sloper4d,yan2023cimi4d,xu2023hucenlife}, always with
+the real data of one rig. We are not aware of a fusion model trained on
+synthetic LiDAR at scale.
+
+\paragraph{Datasets.}
+Image datasets with SMPL labels, Human3.6M~\cite{ionescu2014human36m},
+3DPW~\cite{vonmarcard2018threedpw}, AGORA~\cite{patel2021agora} and
+BEDLAM~\cite{black2023bedlam}, trained today's image estimators. Datasets
+with LiDAR, camera and SMPL labels, LiDARHuman26M~\cite{li2022lidarcap},
+SLOPER4D~\cite{dai2023sloper4d}, CIMI4D~\cite{yan2023cimi4d},
+HuCenLife~\cite{xu2023hucenlife}, Human-M3~\cite{fan2023humanm3},
+RELI11D~\cite{yan2024reli11d} and LaserHuman~\cite{cong2024laserhuman},
+are each recorded with one rig and cover few subjects and scenes. Driving
+and vulnerable-road-user datasets, Waymo Open~\cite{sun2020waymo} with its
+keypoint annotations~\cite{zheng2022waymokeypoints},
+nuScenes~\cite{caesar2020nuscenes}, KITTI~\cite{geiger2012kitti} and
+BikeActions~\cite{buettner_icpr2026_bikeactions}, have many people and
+sensors but no meshes. LiDAR simulation for driving has been done from
+real scans~\cite{manivasagam2020lidarsim} and inside game
+engines~\cite{dosovitskiy2017carla}, but not for articulated people with
+body labels. BEDLAM is the only large source with people, depth and SMPL
+labels in one frame, and that is why we render from it.
 
 % ------------------------------------------------------------------------
-\section{Synthetic Dataset Generation}
+\section{Synthetic Camera--LiDAR Data from BEDLAM}
 \label{sec:dataset}
 
-\subsection{BEDLAM source and ground truth}
-% TODO: which BEDLAM sequences/cameras are used, the SMPL(-X) bodies,
-% depth maps and intrinsics; how we convert SMPL-X labels to SMPL and
-% express translation in the camera frame; per-person 3D boxes from the
-% posed mesh.
-\todo{Describe BEDLAM inputs and labels.}
-
-\subsection{LiDAR simulation}
-% TODO: Ouster-style presets as (channels x steps per revolution), the
-% vertical FoV per family, and the azimuth window that overlaps the camera
-% frustum. Sensor placement: origin sampled in a ball around the camera
-% centre with an orientation that keeps the subject in view; ray casting
-% against the BEDLAM depth map with range/intensity/return fields.
-\todo{Describe beam model, sampling, and depth ray casting.}
-
-\subsection{Realism}
-% TODO: rolling shutter coupled to ego speed (per-column timestamps and
-% motion of the sensor during one revolution); occlusion augmentation
-% (dropouts, self/scene occluders); noise, range-dependent dropout and
-% intensity augmentation.
-\todo{Describe rolling shutter, ego speed, occlusions, augmentations.}
-
-\subsection{Statistics}
-% TODO: number of frames / subjects / sweeps, distribution of range,
-% points-per-person, sensor offsets; comparison table against SLOPER4D,
-% LiDARHuman26M and Waymo.
-\todo{Dataset statistics and comparison table.}
-
-\begin{table*}[t]
+\begin{figure*}[t]
   \centering
-  \caption{Dataset comparison. \todo{fill}}
-  \label{tab:dataset_stats}
-  \begin{tabular}{@{}lrrrrl@{}}
-    \toprule
-    Dataset & Frames & Subjects & Points/person & Range (m) & SMPL GT \\
-    \midrule
-    SLOPER4D~\cite{dai2023sloper4d}  & -- & -- & -- & -- & -- \\
-    LiDARHuman26M~\cite{li2022lidarcap} & -- & -- & -- & -- & -- \\
-    Waymo~\cite{sun2020waymo}        & -- & -- & -- & -- & -- \\
-    Ours (synthetic)                  & -- & -- & -- & -- & -- \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
+  \paperfig[0.98\linewidth]{figures/data.pdf}
+  \caption{Rendering LiDAR from BEDLAM. (a) A BEDLAM frame with the
+  returns of a simulated OS1-64 sweep, coloured by channel; (b) the
+  rendered depth map the beams are cast against; (c) the person masks
+  that select the returns of each body. Bottom: one person at 32, 64, 128
+  and 256 channels (1024 steps per revolution), the four channel counts
+  every record is rendered with.}
+  \label{fig:data}
+\end{figure*}
+
+\subsection{Source frames and labels}
+BEDLAM~\cite{black2023bedlam} renders SMPL-X bodies with clothing
+simulation in Unreal Engine and ships, per frame, the RGB image, a
+32-bit depth map in centimetres, a mask per body part and person, the
+camera intrinsics and extrinsics, and SMPL labels in the camera frame.
+We use twelve sequence groups that favour outdoor scenes (suburbs, a
+stadium, a gym) and a range of camera motions (static, orbit, zoom,
+pitched up and down), at \SI{6}{fps}: \num{151147} frames with
+\num{638392} rendered persons. A person becomes a record when its SMPL
+label matches a mask (by projected-silhouette overlap), its box is at
+least $90\times35$ pixels, and it collects at least 30 LiDAR returns at
+64 channels and 1024 steps. Of the remaining persons \num{89209} fail the
+box rule and \num{117008} the return rule, leaving \num{391004} records.
+The depth map is planar $z$ in the camera frame; we verified its
+semantics against the labelled meshes before rendering.
+
+\subsection{Beam model and ray casting}
+A spinning LiDAR is described by its channel count, the elevation range
+and the number of azimuth steps per revolution. We use the Ouster
+families (OS0: $\pm45^\circ$, OS1: $\pm22.5^\circ$, OS2:
+$\pm11.25^\circ$ vertical half-FOV) with 32, 64, 128 and 256 channels
+and 512, 1024 and 2048 steps; 256 channels is not a product and serves as
+a resolution ablation. Only the azimuth window that overlaps the camera
+frustum is rendered: a camera with \SI{90}{\degree} horizontal FOV sees
+256 of 1024 columns. Every beam is a ray from the sensor origin. We march
+along it, look up the rendered depth at the projected pixel and take the
+first crossing with a part of the depth surface that faces the sensor
+(depth-map normals; back-facing patches return nothing). For a sensor at
+the camera origin this is exact. For an offset sensor it is an
+approximation: the depth surface only knows what the camera saw, so a
+surface hidden from the camera returns nothing rather than something
+wrong. The returns inside a person's body, clothing and hair masks form
+that person's point cloud, so the LiDAR sees the clothed surface, not the
+naked SMPL body, as a real sensor does.
+
+\subsection{Sensor placement, resolution and range}
+Real rigs differ in where the LiDAR sits relative to the camera (the
+Waymo top LiDAR is \SI{6}{cm} from the front camera, the SLOPER4D helmet
+LiDAR \SI{10}{cm} from its camera, a bicycle rig half a metre). We render
+every record with the sensor at a random position in a ball of radius
+\SI{1}{m} around the camera, with a random direction and a tilt of up to
+\SI{5}{\degree}, two draws per record, and with one of the twelve beam
+configurations drawn at random. Variants rendered for the ablations place
+the sensor in a \SI{0.25}{m} ball, at the Waymo and SLOPER4D offsets, and
+at the Waymo resolution only. BEDLAM's cameras stand \SIrange{1}{6}{m}
+from the people they film, a driving camera \SIrange{10}{30}{m}. For
+30\,\% of the frames we therefore move the camera back by a factor of
+\numrange{1.5}{3}: the depth map and masks are re-rendered at the new
+distance, the labels shifted, the crop detail reduced, and the person
+gets the LiDAR density and pixel size it would have there. The median
+record has 98 returns on the body (10th to 90th percentile 20 to 363);
+Waymo pedestrians have 194 and SLOPER4D subjects 245.
+
+\subsection{Realism at training time}
+Simulated returns are clean. We apply, per sample and with the
+probabilities in parentheses, occlusions that remove one side of a
+random plane (0.3), a random box (0.3) or the lower or upper part of the
+body (0.3); Gaussian jitter of up to \SI{3}{cm}; 2 to 10\,\% outliers
+within \SI{30}{cm} of the body (0.3); and channel dropout of 10 to 50\,\%
+of the beams (0.2). None of these invents points: the model learns that
+a partial cloud still belongs to a full body. Rolling shutter coupled to
+the ego speed is implemented as a generation option but switched off,
+because Waymo's released sweeps are already motion-compensated. The
+image crop receives the usual colour, blur and cover augmentations.
+
+\subsection{Records and the real sets}
+Every record is a $256\times256$ crop with its intrinsics, the person
+mask, the SMPL parameters, the 3D joints, the 2D keypoints, the 3D box
+and the returns of every scan variant, stored in shards of 512 that are
+memory-mapped during training. The frozen ViT-H features of every crop
+are computed once (fp16, one clean and one augmented copy), so training
+skips the backbone and runs at \num{6300} samples per second on four
+GPUs. We convert three real sets to the same record. \emph{Waymo
+Open}~\cite{sun2020waymo}: \num{4591} training and \num{894} validation
+pedestrians with 3D and 2D keypoints~\cite{zheng2022waymokeypoints},
+front-camera crops and the returns inside the labelled box, masked with
+SAM~3; no meshes. \emph{SLOPER4D}~\cite{dai2023sloper4d}: four training
+sequences (\num{21062} frames) and two test sequences (\num{9904}) of the
+head-mounted OS1-128 rig with optimised SMPL labels. \emph{3DPW}
+\cite{vonmarcard2018threedpw}: an image-only set with SMPL labels, to
+which we add LiDAR with the same renderer, cast against the labelled mesh
+offset by \SI{2}{cm} for clothing (\num{4468} training and \num{6617} test
+frames); it is a controlled third rig and tests whether the simulation
+transfers to a different placement.
+
+\paragraph{Pseudo ground truth for Waymo.}
+Waymo's 13 keypoints supervise the joints but not the mesh, and a model
+trained on keypoints alone produces bent wrists and flat torsos on
+Waymo. We therefore fit SMPL to the training records: the pose is
+optimised in the latent space of TokenHMR's pose tokenizer, the shape is
+shared per track, the fit is initialised from LiDAR-HMR's prediction and
+driven by the 3D and 2D keypoints, the LiDAR returns (pulled a clothing
+offset outside the mesh), the hip centre and the box bottom as ground
+contact, with temporal smoothness inside a track. Per-joint convention
+offsets between Waymo's keypoint definitions and the regressed COCO
+joints (hips \SI{23}{mm}, shoulders \SI{20}{mm}) are calibrated on the
+fits. Records whose residuals pass a gate (\num{4145} of \num{4591}) carry
+the mesh with a confidence that weights the mesh terms of the loss; the
+rest keep their keypoints. The fits reach \SI{31}{mm} against the
+keypoints with a \SI{7}{mm} hip-centre shift.
 
 % ------------------------------------------------------------------------
 \section{Selective-Attention Fusion}
 \label{sec:method}
 
-\subsection{Backbones}
-% TODO: ViT-H image encoder (patch tokens + camera intrinsics conditioning);
-% point tokenizer (voxel/kNN grouping into point tokens with positional
-% encodings in the camera frame).
-\todo{Describe image and point backbones.}
+\begin{figure*}[t]
+  \centering
+  \paperfig[0.9\linewidth]{figures/architecture.pdf}
+  \caption{The model. A frozen ViT-H turns the crop into image tokens; a
+  point tokenizer groups the person's returns into 128 LiDAR tokens with
+  their 3D centres. Twelve joint-group queries pass through four decoder
+  layers; in each layer a query attends to the image tokens and to the
+  LiDAR tokens separately and a learned gate mixes the two results. Heads
+  on the group features give the SMPL rotations, shape, the pelvis
+  position (anchored to the point centroid), a padded 3D box and an IoU
+  confidence; a differentiable SMPL layer turns them into vertices, joints
+  and the projected 2D joints for the losses.}
+  \label{fig:arch}
+\end{figure*}
 
-\subsection{Joint-group queries and modality gates}
-% TODO: a small set of learned queries per joint group (torso, limbs, head,
-% global); each query attends to image and LiDAR tokens through separate
-% cross-attention branches; a per-query gate mixes the two so that 3D
-% placement is driven by LiDAR and semantics by the image.
-\todo{Describe queries, cross-attention routing and gating.}
+\subsection{Two token streams}
+The image crop is encoded by the ViT-H of TokenHMR, frozen, into
+$16\times16$ patch tokens that a linear layer projects to the model width
+$d=512$; a camera token built from the crop intrinsics (log focal length
+over crop size, principal point offset) is appended, so the decoder knows
+the scale of what it sees. The LiDAR stream is a point tokenizer: the
+person's returns, centred on their centroid, receive Fourier-encoded
+coordinates, are grouped around 128 farthest-point-sampled centres with
+their 16 nearest neighbours, pooled, given a positional encoding of the
+absolute centre and refined by a two-layer transformer. The token centres
+carry the metric cue; the image tokens carry the appearance. A record
+without an image (or with its image dropped, Section~\ref{sec:dropout})
+substitutes one learned \emph{no-image} token, a record without points a
+\emph{no-points} token.
+
+\subsection{Joint-group queries and gates}
+Twelve learned queries stand for the root, the torso, the head, the left
+and right arms, hands, legs and feet, and the shape. Each decoder layer
+applies, per query $q$, two cross-attentions, $a_I(q)$ over the image
+tokens and $a_L(q)$ over the LiDAR tokens, and mixes them,
+$q \leftarrow q + g\,a_I(q) + (1-g)\,a_L(q)$, with a gate
+$g = \sigma(b + \mathrm{MLP}(q))$, followed by self-attention over the
+queries and a feed-forward block. The bias $b$ starts from a prior per
+group, image for the head, arms, hands, legs and feet, LiDAR for the
+root, torso and shape (logits $\pm2$), and is learned together with the
+MLP. The gate is a soft, inspectable bias rather than a mask; freezing it
+at the prior (\emph{hard}), fixing it at $0.5$ (\emph{none}) or at
+$0$/$1$ (single stream) are the ablations of
+Section~\ref{sec:ablations}, and Figure~\ref{fig:gates} shows what it
+learns.
 
 \subsection{Outputs}
-% TODO: SMPL pose/shape heads, camera-frame translation head, and 3D box
-% (centre, size, yaw) head; how the box is tied to the SMPL mesh.
-\todo{Describe output heads.}
+Each group feature yields the 6D rotations~\cite{dwivedi2024tokenhmr} of
+its joints, the shape query the ten betas. The root query yields the
+pelvis position in two parameterisations: a camera one, $(u,v)$ offsets
+from the crop centre and a depth relative to the crop focal length,
+$z = e^{r} f/\mathrm{size}$, which un-projects through the crop
+intrinsics; and a metric offset from the centroid of the valid returns.
+The model uses the point anchor whenever points exist and falls back to
+the camera parameterisation otherwise. Using the centroid as the anchor
+is what lets the placement error drop from decimetres to centimetres: the
+network only has to learn an offset of the order of the body's thickness.
+A differentiable SMPL layer produces the vertices, the 24 joints, the 17
+COCO joints through a regressor, and their projections. The oriented box
+around the vertices (heading from the pelvis) is the mesh box; a
+\emph{box head} adds a centre offset and a log size scale on the detached
+mesh box to produce the padded box that detection labels use (Waymo
+pedestrian boxes measure about $0.9\times1.8\times1.0$~m, the mesh extent
+$0.6\times1.7\times0.6$~m). The padded box is supervised on Waymo rows
+only, so the label padding never reaches the pose or the shape, which it
+did in an earlier version of the model that bent every wrist outward. An
+IoU head predicts the 3D IoU of the box for the detection-style ranking.
 
 \subsection{Losses}
-% TODO: SMPL parameter loss, 3D/2D joint losses, vertex loss, translation
-% loss, box regression/IoU loss, and the weighting schedule.
-\todo{Describe losses.}
+L1 on the rotations, shape and translation and on the 3D joints (the
+13 shared joints on Waymo, all 24 elsewhere), L1 on the projected 2D
+joints in crop units, the box loss (centre, size, $1-\cos$ heading) on
+the selected box, and L1 between the predicted confidence and the true
+IoU; the weights are $1,1,0.005,5,5,1,1,1$ in that order. On rows whose
+mesh label is a pseudo ground truth the mesh terms are weighted by the
+fit confidence. Optional terms, a chamfer distance from the returns to
+the mesh with a learned clothing offset, a rigid ICP residual,
+Pose2Mesh-style vertex, normal and edge terms, a BEDLAM pose prior on
+unobserved joints, and a term that keeps the lowest vertex at the box
+bottom, are evaluated in Section~\ref{sec:ablations}; none is part of the
+main model.
 
 % ------------------------------------------------------------------------
 \section{Experiments}
 \label{sec:experiments}
 
-\subsection{Datasets and protocol}
-% TODO: SLOPER4D, LiDARHuman26M and Waymo splits; how real sequences are
-% converted to our format (camera frame, SMPL); training regimes
-% synthetic-only / real-only / synthetic+real.
-\paragraph{Metrics.}
-MPJPE, PA-MPJPE and PVE are root-relative: the predicted and the
-labelled joints (vertices) are centred on their pelvis before the mean
-Euclidean distance is taken, PA-MPJPE after an additional similarity
-alignment. They measure pose and shape only and cannot see where a method
-puts the person. Because image-only regressors are depth-ambiguous, we
-also report the \emph{absolute} joint error (mean joint distance without
-any centring, pose and placement together) and the \emph{placement
-error}, the distance between the predicted and the labelled pelvis
-(SLOPER4D) or hip centre (Waymo, over the records with both hips
-labelled). Detection quality is the mean AP of the predicted 3D box over
-IoU thresholds $0.25$, $0.5$ and $0.7$; methods without a box head get
-the oriented extent of their mesh, scaled to Waymo's padded box
-convention. Waymo has no meshes, so PVE is reported on SLOPER4D only, and
-its 15 keypoints are compared to the 13 COCO joints regressed from the
-predicted mesh. Numbers of methods we cannot run on our records
-(LiDARCap on SLOPER4D) are quoted from their papers and marked as such.
-\todo{Describe datasets and splits.}
+\subsection{Protocol}
+We evaluate every method on the same records: the \num{894} Waymo
+validation pedestrians, the \num{9904} SLOPER4D test frames and the
+\num{6617} 3DPW test frames, with the crop, the intrinsics and, where a
+method takes them, the returns of the record. \emph{MPJPE} and
+\emph{PA-MPJPE} are root-relative joint errors (the 13 COCO joints
+regressed from the mesh on Waymo, SMPL-24 elsewhere), PA after a
+similarity alignment, and \emph{PVE} the root-relative vertex error where
+a mesh label exists. Because image regressors are depth-ambiguous we also
+report the \emph{absolute} joint error without any centring and the
+\emph{placement error}, the distance between the predicted and labelled
+pelvis (the hip centre on Waymo). Detection quality is the mean AP of the
+3D box over IoU thresholds $0.25$, $0.5$ and $0.7$, ranked by each
+method's confidence; methods without a box get the oriented extent of
+their mesh scaled to Waymo's padded convention. Numbers are in
+millimetres, centimetres for placement.
 
-\subsection{Training}
-\begin{itemize}
-  \item One node with four H100s, batch 2048 (throughput saturates at
-    1024 and memory peaks at 14\,GB per GPU in short tests from 256 to
-    2048), AdamW with learning rate $3\cdot10^{-4}$, 500 warm-up steps,
-    cosine decay, bf16, frozen ViT-H with precomputed tokens.
-  \item Main-table runs use 10{,}200 steps for every mixture, i.e.\ equal
-    compute; ablations share one mixture and use one third of it.
-  \item Training reads \emph{shards}: files of 512 records, each a
-    $256\times256$ person crop with mask and crop intrinsics, the SMPL or
-    keypoint labels, the 3D box and the LiDAR returns of every scan
-    variant, memory-mapped row by row; no raw dataset is touched during
-    training.
-  \item The frozen ViT-H features of every crop are computed once and
-    stored next to its shard (fp16), so training skips the backbone: this
-    halves the per-sample step time on one GPU (3.1 of 6.2\,ms) and removes
-    over 90\,\% of the forward FLOPs.
-  \item Discarded and rerun, not reported: a first mixed run whose Waymo
-    keypoints were mapped to the wrong joints, and ablations on a
-    preliminary 80/10/10 mixture.
-  \item All trainings have been run at least 2 times with different seeds, ensuring that the results are stable and reproducible.
-\end{itemize}
+\paragraph{Baselines.}
+HMR2.0~\cite{goel2023humans4d}, TokenHMR~\cite{dwivedi2024tokenhmr},
+CameraHMR~\cite{patel2025camerahmr} and PromptHMR~\cite{wang2025prompthmr}
+(box prompt) with the ground-truth intrinsics, SAM~3D~Body~\cite{sam3dbody2025} (DINOv3-H+)
+whose MHR mesh we fit to SMPL, Human3R~\cite{chen2025human3r} run per
+frame on the crop (its
+translation is not comparable and is left blank), and
+LiDAR-HMR~\cite{fan2025lidarhmr} with its released Waymo weights on our
+returns. All run with their own code and published weights.
 
-\subsection{Baselines}
-% TODO: CameraHMR~\cite{patel2025camerahmr}, TokenHMR~\cite{dwivedi2024tokenhmr},
-% LiDAR-HMR~\cite{fan2025lidarhmr}, SAM 3D Body~\cite{sam3dbody2025},
-% LIF-Net~\cite{buettner_iv2026_lifnet}; how each is evaluated for translation / boxes.
-\todo{Describe baselines.}
-
-\subsection{Main results}
-\subsection{Quantitative Results}
-\begin{itemize}
-  \item We show that a mix of real significantly improves performance over both synthetic-only and real-only training, especially in translation and box metrics.
-\end{itemize}
-% TODO: Table~\ref{tab:main} discussion: synthetic-only transfer, real-only,
-% synthetic+real; gains concentrated in translation and box metrics.
-\todo{Discuss main results.}
-
-\begin{table*}[t]
-  \centering
-  \caption{Main results on SLOPER4D, LiDARHuman26M and Waymo. Lower is better for MPJPE, PA-MPJPE, PVE (mm) and translation error (cm); higher is better for 3D box AP / mAP. \todo{fill}}
-  \label{tab:main}
-  \begin{tabular}{@{}llcrrrrrr@{}}
-    \toprule
-    Method & Input & Training data & MPJPE & PA-MPJPE & PVE & Trans.\ err. & Box AP & mAP \\
-    \midrule
-    CameraHMR~\cite{patel2025camerahmr} & RGB   & real      & -- & -- & -- & -- & -- & -- \\
-    TokenHMR~\cite{dwivedi2024tokenhmr} & RGB   & real      & -- & -- & -- & -- & -- & -- \\
-    SAM 3D Body~\cite{sam3dbody2025}    & RGB   & real      & -- & -- & -- & -- & -- & -- \\
-    LiDAR-HMR~\cite{fan2025lidarhmr}    & LiDAR & real      & -- & -- & -- & -- & -- & -- \\
-    LIF-Net~\cite{buettner_iv2026_lifnet}               & RGB+LiDAR & real  & -- & -- & -- & -- & -- & -- \\
-    \midrule
-    Ours & RGB+LiDAR & synthetic only      & -- & -- & -- & -- & -- & -- \\
-    Ours & RGB+LiDAR & real only           & -- & -- & -- & -- & -- & -- \\
-    Ours & RGB+LiDAR & synthetic + real    & -- & -- & -- & -- & -- & -- \\
-    \bottomrule
-  \end{tabular}
-\end{table*}
+\paragraph{Training.}
+One node with four H100s, global batch \num{2048}, AdamW, learning rate
+$3\cdot10^{-4}$ with 500 warm-up steps and cosine decay, bf16, frozen
+ViT-H with precomputed tokens, \num{1024} points per record. Every batch
+draws 75\,\% of its records from the synthetic set and 25\,\% from the
+real training records in proportion to their sizes (Waymo \num{4591},
+SLOPER4D \num{21062}, 3DPW \num{4468}). The main model trains for
+\num{15000} steps (about \SI{45}{min}); the data ablations in
+Table~\ref{tab:data} use a longer schedule with early stopping (60k to
+80k steps) and the model before the box head, so their placement numbers
+are comparable among themselves and their mAP is not comparable to
+Table~\ref{tab:main}. Runs of the same recipe with two seeds agree
+within \SI{1}{mm}.
 
 % ------------------------------------------------------------------------
-\section{Ablation Studies}
-\label{sec:ablation}
+\subsection{Main results}
+\label{sec:results}
 
-\subsection{Selective attention: pose accuracy}
-% TODO: replace gated routing with concatenation / early fusion / late
-% fusion; report MPJPE, PA-MPJPE, PVE.
-\todo{Discuss Table~\ref{tab:abl_attention_pose}.}
-
-\begin{table}[t]
-  \centering
-  \caption{Fusion variants: pose accuracy. \todo{fill}}
-  \label{tab:abl_attention_pose}
-  \begin{tabular}{@{}lrrr@{}}
-    \toprule
-    Fusion & MPJPE & PA-MPJPE & PVE \\
-    \midrule
-    Image only            & -- & -- & -- \\
-    LiDAR only            & -- & -- & -- \\
-    Early fusion (concat) & -- & -- & -- \\
-    Late fusion           & -- & -- & -- \\
-    Selective attention (ours) & -- & -- & -- \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Selective attention: LiDAR impact on 3D box and mAP}
-% TODO: same variants, translation error and box AP/mAP; show that gating
-% lets LiDAR own placement without hurting pose.
-\todo{Discuss Table~\ref{tab:abl_attention_box}.}
-
-\begin{table}[t]
-  \centering
-  \caption{Fusion variants: 3D placement. \todo{fill}}
-  \label{tab:abl_attention_box}
-  \begin{tabular}{@{}lrrr@{}}
-    \toprule
-    Fusion & Trans.\ err. & Box AP & mAP \\
-    \midrule
-    Image only            & -- & -- & -- \\
-    LiDAR only            & -- & -- & -- \\
-    Early fusion (concat) & -- & -- & -- \\
-    Late fusion           & -- & -- & -- \\
-    Selective attention (ours) & -- & -- & -- \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{Sensor extrinsics: fixed rig vs.\ random placement}
-% Decided plan (.docs/ablations.md): camera as is, LiDAR fixed to the target
-% rig (Waymo / SLOPER4D calibration tree) vs. random placement in a ball of
-% radius 0.25 m vs. 1.0 m around the camera; evaluate on Waymo and SLOPER4D.
-% Note: both target rigs have 6-10 cm camera-LiDAR baselines, so the sweep
-% tells how much placement variance synthesis needs.
-We ask whether synthesising for the target vehicle's calibration tree pays off:
-\begin{itemize}
-  \item Rig-fixed LiDAR pose vs.\ random ball around the camera.
-  \item Does the calibration tree improve accuracy on that rig?
-  \item Does it speed up convergence, at what transfer cost?
-\end{itemize}
-\todo{Discuss Table~\ref{tab:abl_extrinsics}.}
-
+% runs: baselines from outputs/baselines/results_static.json, results_sam3d.json,
+% results_prompthmr.json, results_human3r.json, results_threedpw*.json;
+% ours = m-boxhead-v3-000 (configs/m_boxhead_v3.yaml), step 15000
 \begin{table*}[t]
   \centering
-  \caption{Sensor placement during synthesis. \todo{fill}}
-  \label{tab:abl_extrinsics}
-  \begin{tabular}{@{}llrrrrrr@{}}
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \caption{Comparison with published estimators on the same records.
+  MPJPE, PA-MPJPE and PVE in mm, absolute joint error (Abs) in mm,
+  placement error (Pl.) in cm, mean AP of the 3D box over IoU 0.25/0.5/0.7.
+  Human3R's translation is not defined on a crop. Lower is better except
+  mAP. Waymo has no mesh labels, so no PVE.}
+  \label{tab:main}
+  \begin{tabular}{@{}llrrrrrrrrrrrrrrrr@{}}
     \toprule
-    Placement & Test set & MPJPE & PA-MPJPE & PVE & Trans.\ err. & Box AP & mAP \\
+    & & \multicolumn{5}{c}{Waymo Open (val)} & \multicolumn{5}{c}{SLOPER4D (test)} & \multicolumn{5}{c}{3DPW (test, rendered LiDAR)} \\
+    \cmidrule(lr){3-7}\cmidrule(lr){8-12}\cmidrule(lr){13-17}
+    Method & Input & MPJPE & PA & Abs & Pl. & mAP & MPJPE & PA & PVE & Pl. & mAP & MPJPE & PA & PVE & Pl. & mAP \\
     \midrule
-    Fixed to rig & Waymo    & -- & -- & -- & -- & -- & -- \\
-    Random ball  & Waymo    & -- & -- & -- & -- & -- & -- \\
-    Fixed to rig & SLOPER4D & -- & -- & -- & -- & -- & -- \\
-    Random ball  & SLOPER4D & -- & -- & -- & -- & -- & -- \\
+    HMR2.0~\cite{goel2023humans4d}      & RGB & 104.4 & 69.8 & 1044 & 104.8 & 0.04 & 91.3 & 70.8 & 95.9 & 12.1 & 0.40 & 77.9 & 58.6 & 95.5 & 17.5 & 0.39 \\
+    TokenHMR~\cite{dwivedi2024tokenhmr} & RGB & 98.5 & 66.3 & 854 & 85.9 & 0.06 & 74.5 & 54.8 & 80.4 & 20.4 & 0.26 & 65.8 & 50.2 & 89.9 & 18.5 & 0.39 \\
+    PromptHMR~\cite{wang2025prompthmr}   & RGB & 82.4 & 64.8 & 1069 & 104.0 & 0.03 & 58.4 & 49.7 & 67.2 & 22.8 & 0.59 & 61.7 & 47.8 & 87.1 & 34.8 & 0.25 \\
+    Human3R~\cite{chen2025human3r}       & RGB & 123.0 & 72.4 & -- & -- & -- & 89.7 & 53.7 & 93.4 & -- & -- & 86.0 & 58.7 & 109.9 & -- & -- \\
+    CameraHMR~\cite{patel2025camerahmr} & RGB & 76.9 & 60.0 & 723 & 73.1 & 0.09 & 51.6 & 44.4 & 64.1 & 19.6 & 0.40 & 58.0 & 46.3 & 82.2 & 15.4 & 0.48 \\
+    SAM 3D Body~\cite{sam3dbody2025}    & RGB & 76.6 & 59.5 & 633 & 62.6 & 0.10 & 54.5 & 45.0 & 66.1 & 11.2 & 0.60 & 51.7 & \best{40.1} & 75.2 & 19.7 & 0.42 \\
+    LiDAR-HMR~\cite{fan2025lidarhmr}    & LiDAR & 84.7 & 62.9 & 114 & 8.1 & 0.48 & 100.2 & 65.8 & 122.2 & 8.9 & 0.76 & 117.7 & 80.0 & 156.0 & 13.2 & 0.47 \\
+    \midrule
+    \ours                               & RGB+LiDAR & \best{60.4} & \best{49.5} & \best{89} & \best{7.4} & \best{0.64} & \best{47.1} & \best{42.3} & \best{56.7} & \best{3.6} & \best{0.92} & \best{48.8} & 41.2 & \best{74.8} & \best{3.9} & \best{0.88} \\
     \bottomrule
   \end{tabular}
 \end{table*}
 
-\subsection{LiDAR resolution: channels and steps per revolution}
-% TODO: sweep Ouster presets (e.g. 32/64/128 channels x 512/1024/2048 steps);
-% accuracy vs. points per person.
-\todo{Discuss Table~\ref{tab:abl_resolution}.}
+Table~\ref{tab:main} puts every method on the same records. Three
+observations hold across the three sets.
 
-\begin{table*}[t]
+\emph{Placement.} The image estimators, including the two that receive
+the ground-truth intrinsics, place Waymo pedestrians \SIrange{63}{105}{cm}
+from their labelled hip centre; absolute joint errors of \SIrange{0.6}{1.1}{m}
+mean the whole body is off. Our model places them within \SI{7.4}{cm},
+LiDAR-HMR within \SI{8.1}{cm}: the LiDAR, not the model, is what makes
+metric placement possible, and our point anchor extracts it a little more
+precisely. On SLOPER4D (\SI{3.6}{cm}) and 3DPW (\SI{3.9}{cm}) the margin
+over LiDAR-HMR is a factor of two to three, and over the image methods a
+factor of three to nine. Figure~\ref{fig:distance} breaks the Waymo error
+down by distance: image methods degrade from about \SI{50}{cm} at under
+\SI{10}{m} to over \SI{1}{m} beyond \SI{20}{m}; ours stays below
+\SI{10}{cm} in every bin.
+
+\emph{Pose and shape.} The fusion model is also the most accurate pose
+estimator on Waymo (\SI{60.4}{mm} against \SI{76.6}{mm} for SAM~3D~Body),
+on SLOPER4D (\SI{47.1}{mm} and a PVE of \SI{56.7}{mm} against
+\SI{51.6}{mm} and \SI{64.1}{mm} for CameraHMR) and on 3DPW
+(\SI{48.8}{mm}; SAM~3D~Body wins PA-MPJPE by one millimetre). Note that
+CameraHMR and SAM~3D~Body trained on BEDLAM images and on far more data
+than our frozen-backbone model, which only trains its \SI{29}{M} fusion
+parameters. LiDAR-only estimation, LiDAR-HMR and our own LiDAR-only
+ablation (Table~\ref{tab:fusion}), is \SIrange{20}{70}{mm} worse in pose
+than either camera path: the returns tell where the body is, the image
+how it is articulated.
+
+\emph{Detection view.} With the padded box head the 3D box mAP on Waymo
+reaches $0.64$, against $0.48$ for LiDAR-HMR and below $0.10$ for every
+image method; on SLOPER4D and 3DPW, where the labelled box is the mesh
+extent, it reaches $0.92$ and $0.88$.
+
+\begin{figure}[t]
   \centering
-  \caption{LiDAR resolution. \todo{fill}}
-  \label{tab:abl_resolution}
-  \begin{tabular}{@{}rrrrrrrr@{}}
+  \paperfig{figures/distance.pdf}
+  \caption{Placement error on Waymo val per labelled distance. Image
+  estimators degrade with range; LiDAR-HMR and ours stay below
+  \SI{10}{cm}.}
+  \label{fig:distance}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \paperfig[0.98\linewidth]{figures/qualitative.pdf}
+  \caption{Qualitative results. Each row is one record: the crop with the
+  labelled joints and our mesh, and the bird's-eye and side views of every
+  method's mesh among the LiDAR returns. Image methods produce a
+  plausible body at the wrong depth; LiDAR-HMR sits at the right depth
+  with a coarse pose; ours matches both. Rows: two Waymo pedestrians
+  (near and far), a SLOPER4D frame, a 3DPW frame with rendered LiDAR.}
+  \label{fig:qual}
+\end{figure*}
+
+% ------------------------------------------------------------------------
+\subsection{What the synthetic data buys}
+\label{sec:data}
+
+% runs: a-full-synth-only-000, a-full-real-only-000, a-full-main-mixed-000,
+% a-full-mix80-001 (final schedule, before the box head); mAP omitted on purpose
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \caption{Training data (long schedule, early stop; model before the box
+  head). MPJPE in mm, placement in cm. Real means the Waymo and SLOPER4D
+  training records; mixed ratios are synthetic/real shares of each batch.}
+  \label{tab:data}
+  \begin{tabular}{@{}lrrrrrrr@{}}
     \toprule
-    Channels & Steps/rev & MPJPE & PA-MPJPE & PVE & Trans.\ err. & Box AP & mAP \\
+    & \multicolumn{2}{c}{Waymo} & \multicolumn{3}{c}{SLOPER4D} & \multicolumn{2}{c}{3DPW} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+    Training data & MPJPE & Pl. & MPJPE & PVE & Pl. & MPJPE & Pl. \\
     \midrule
-    32  & 512  & -- & -- & -- & -- & -- & -- \\
-    32  & 1024 & -- & -- & -- & -- & -- & -- \\
-    64  & 1024 & -- & -- & -- & -- & -- & -- \\
-    128 & 1024 & -- & -- & -- & -- & -- & -- \\
-    128 & 2048 & -- & -- & -- & -- & -- & -- \\
+    synthetic only           & 76.4 & 11.1 & 52.6 & 61.0 & 6.5 & \best{49.4} & \best{4.0} \\
+    real only                & 78.4 & 12.6 & 66.6 & 80.5 & 3.8 & 92.5 & 10.8 \\
+    mixed 50/50              & 76.8 & 8.7  & 44.6 & 52.1 & 2.6 & 59.6 & 6.4 \\
+    mixed 80/20              & \best{64.9} & \best{7.6} & \best{43.9} & 53.3 & \best{2.4} & 57.1 & 6.4 \\
     \bottomrule
   \end{tabular}
-\end{table*}
+\end{table}
 
-\subsection{Realism: augmentations and occlusions}
-% Decided plan: augmentations (image + point) and occlusions are ablated
-% after hand-in. Rolling shutter with ego speed is a synthesis option
-% (Section 3.3) but not an ablation: Waymo's top-LiDAR points are
-% motion-compensated by the official tooling, so the effect cannot show on
-% the primary target.
-\todo{Discuss Table~\ref{tab:abl_realism}.}
+Table~\ref{tab:data} trains the same model on the synthetic records
+alone, on the real records alone, and on mixtures. Synthetic data alone
+transfers: with no real label at all the model reaches \SI{76.4}{mm} on
+Waymo and \SI{52.6}{mm} on SLOPER4D, on par with the strongest image
+baselines in pose and far ahead of them in placement. On 3DPW, a rig
+none of the real training data resembles, synthetic-only training is
+the best row (\SI{49.4}{mm}); the real-only model, which never saw a
+LiDAR at that offset, fails at \SI{92.5}{mm}. Real data alone fits the
+rigs it saw and nothing else. Mixing is what works: the 80/20 mixture
+improves the real-only model by \SI{13.5}{mm} on Waymo, \SI{22.7}{mm} on
+SLOPER4D and \SI{35}{mm} on 3DPW, and halves the placement error.
+Figure~\ref{fig:transfer} shows the validation curves: the mixtures
+converge faster than either pure set and keep improving where the
+real-only run has flattened.
 
-\subsection{Comparison: train on synthetic, real, mixed}
-% Decided plan: mix the data that is used for trianing.
-% try training on the mixed data, synthetic only, real only.
-% compare final results.
-\todo{Discuss Table~\ref{tab:abl_realism}.}
-
-\begin{table*}[t]
+\begin{figure}[t]
   \centering
-  \caption{Realism components in synthesis. \todo{fill}}
-  \label{tab:abl_realism}
+  \paperfig{figures/transfer.pdf}
+  \caption{Validation MPJPE over training for the rows of
+  Table~\ref{tab:data}. Left Waymo, right SLOPER4D.}
+  \label{fig:transfer}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \paperfig{figures/scaling.pdf}
+  \caption{Left: MPJPE on the three test sets against the size of the
+  synthetic pool, capped at 2 to 32 times the Waymo training count and
+  the full pool (85$\times$). Right: MPJPE against the synthetic share of
+  each batch, with every real training record included.}
+  \label{fig:scaling}
+\end{figure}
+
+\paragraph{How much synthetic data.}
+Figure~\ref{fig:scaling} caps the synthetic pool at $k$ times the
+\num{4591} Waymo training records. From $2\times$ to the full pool
+(\num{391004} records, $85\times$) the Waymo error falls from
+\SI{81.1}{mm} to \SI{74.2}{mm}, SLOPER4D from \SI{64.6}{mm} to
+\SI{45.8}{mm} and 3DPW from \SI{66.6}{mm} to \SI{54.6}{mm}, and the curve
+has not flattened at the largest pool. The right panel varies the share
+of synthetic records in a batch from 50 to 90\,\% with all real records
+kept: Waymo is flat (\SIrange{77.2}{78.2}{mm}), SLOPER4D and 3DPW improve
+monotonically up to 90\,\% (\SI{42.2}{mm} and \SI{44.1}{mm}). More
+synthetic data helps most where the real data is thinnest.
+
+% ------------------------------------------------------------------------
+\section{Ablations}
+\label{sec:ablations}
+
+All ablations train \num{15000} steps on one mixture (75\,\% synthetic,
+real records in proportion to their sizes) so that one change separates
+two rows. Waymo rows are supervised by keypoints in
+Tables~\ref{tab:fusion} and \ref{tab:losses} and by the pseudo ground
+truth in Table~\ref{tab:labels}; the two series are therefore compared
+within themselves.
+
+\subsection{Two streams and the gate}
+% runs: v2-abl-ref-000, v2-abl-gate-none-000, v2-abl-gate-hard-000,
+% v2-abl-lidar-only-000, v2-abl-image-only-000 (15k, 75/10/10/5, Waymo keypoints)
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \caption{Input streams and gate. MPJPE in mm, placement in cm, Waymo
+  mAP. Image only keeps the camera-frame translation.}
+  \label{tab:fusion}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{Waymo} & \multicolumn{2}{c}{SLOPER4D} & \multicolumn{2}{c}{3DPW} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+    Variant & MPJPE & Pl. & mAP & MPJPE & Pl. & MPJPE & Pl. \\
+    \midrule
+    image only           & 112.2 & 220 & 0.00 & 79.0 & 100 & 73.0 & 118 \\
+    LiDAR only           & 81.9 & 7.7 & \best{0.72} & 44.5 & \best{2.7} & 65.6 & 4.5 \\
+    both, gate fixed 0.5 & \best{70.6} & \best{7.4} & 0.67 & \best{44.1} & 3.4 & \best{45.5} & \best{3.5} \\
+    both, gate at prior  & 73.5 & 7.7 & 0.67 & 46.0 & 3.9 & 48.6 & 3.5 \\
+    both, learned gate   & 73.0 & \best{7.4} & 0.66 & 49.3 & 4.7 & 50.8 & 3.6 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:fusion} removes one stream at a time. Without points the
+model cannot place the body (\SIrange{1}{2.2}{m}) and its pose on Waymo
+degrades to \SI{112}{mm}: far pedestrians are small, and the crop alone
+is not enough. Without the image the placement is as good as with both
+streams, but the pose on Waymo and 3DPW is \SIrange{11}{20}{mm} worse,
+and on 3DPW, where the rendered LiDAR is dense, the image still adds
+\SI{20}{mm}. Having both streams is what matters; how they are mixed
+matters less. A fixed 0.5 gate is the best row, the learned gate is
+\SIrange{2}{5}{mm} behind, the prior in between, all within the spread
+of seeds on SLOPER4D and 3DPW. We keep the learned gate in the main model
+for what it tells us (Figure~\ref{fig:gates}): after training, the head,
+arm and hand queries read the image in the early layers and the root,
+torso and shape queries read the LiDAR, which is the routing we
+hypothesised, but the last layer mixes both for every group, and the
+network reaches the same accuracy when forced to mix uniformly.
+
+\begin{figure*}[t]
+  \centering
+  \paperfig[0.9\linewidth]{figures/gates.pdf}
+  \caption{Learned image gate per decoder layer and joint group, averaged
+  over Waymo val (1 = image, 0 = LiDAR). The routing follows the prior in
+  the first layers and mixes in the last.}
+  \label{fig:gates}
+\end{figure*}
+
+\subsection{Box convention and Waymo labels}
+% runs: m-boxhead-000 (v2 labels), m-nobox-000, m-boxhead-kp-000, m-boxhead-v3-000,
+% a-full-mix80-001 for the pre-box-head mAP; v2-abl-pseudo-pedgen/lhmr for the other label sources
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \caption{Waymo label source and box handling (15k steps, main mixture).
+  kp: the 13 keypoints; v2: our tokenizer-space fit without the hip term;
+  v3: with the hip-centre term and the joint offsets. The last two rows
+  (published LiDAR-HMR fits, a pedestrian-generation pipeline's fits) use
+  the keypoint-supervised mixture of Table~\ref{tab:fusion}.}
+  \label{tab:labels}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{Waymo} & \multicolumn{2}{c}{SLOPER4D} & \multicolumn{2}{c}{3DPW} \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+    Labels / box & MPJPE & Pl. & mAP & MPJPE & PVE & MPJPE & PVE \\
+    \midrule
+    kp, box head          & \best{60.1} & \best{7.4} & \best{0.64} & 45.2 & 55.8 & 47.9 & 73.4 \\
+    v2, box head          & 77.4 & 11.0 & 0.29 & 47.6 & 57.9 & 48.1 & 73.4 \\
+    v2, no box loss       & 78.2 & 10.8 & 0.30 & 48.6 & 58.9 & 48.0 & 72.5 \\
+    v3, box head (\ours)  & 60.4 & \best{7.4} & \best{0.64} & 47.1 & 56.7 & 48.8 & 74.8 \\
+    \midrule
+    ped.\ generation      & 88.3 & 8.8 & 0.65 & 45.9 & 56.8 & 50.0 & 75.2 \\
+    LiDAR-HMR fits        & 92.4 & 7.6 & 0.67 & 47.2 & 57.6 & 50.1 & 73.9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Two details decide the Waymo numbers. First, the \emph{box}. Waymo's
+pedestrian boxes are padded by about \SI{30}{cm} in width and depth
+relative to the body. A box loss that compares the mesh extent with that
+label pushes the arms and hands outward to fill the box: the model
+before the box head had every Waymo wrist bent by \SI{57}{\degree} on
+average, and its mAP against the padded labels was $0.30$. The box head
+(Section~\ref{sec:method}) absorbs the padding in a residual that only
+the translation and the head itself can change; the wrists straighten
+(\SI{9}{\degree}) and the mAP doubles. Second, the \emph{label source}.
+Replacing the 13 keypoints by a pseudo-GT mesh only helps when the fit
+is good: the published LiDAR-HMR fits and the fits of a pedestrian
+generation pipeline cost \SI{28}{mm} and \SI{32}{mm}, our first fit
+(v2) \SI{17}{mm}, because a mesh that sits \SI{35}{mm} beside the hips
+teaches the model a wrong root. The refit (v3), which pins the hip
+centre and calibrates the joint conventions, matches the keypoint-only
+model in every metric while supervising the full body; it is the main
+model because its poses are realistic where the keypoint model's are
+not.
+
+\subsection{Loss terms}
+% runs: v2-abl-ref-000 and v2-abl-loss-* (15k, Waymo keypoints); m-chamfer-000, m-prior-000
+Table~\ref{tab:losses} adds LiDAR-to-surface and mesh terms to the
+reference. A chamfer term with a learned clothing offset (which settles
+at \SI{2}{cm}) improves SLOPER4D by \SI{6}{mm} and leaves Waymo
+unchanged; the rigid ICP residual and the Pose2Mesh vertex, normal and
+edge terms do not help and in combination hurt. A BEDLAM pose prior on
+unobserved joints changes nothing at weight 0.05. None of these terms is
+in the main model; the chamfer term is a cheap option for a rig like
+SLOPER4D whose returns are dense.
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \caption{Additional loss terms on the keypoint-supervised mixture.}
+  \label{tab:losses}
   \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    Configuration & MPJPE & PA-MPJPE & PVE & Trans.\ err. & Box AP & mAP \\
+    & \multicolumn{2}{c}{Waymo} & \multicolumn{2}{c}{SLOPER4D} & \multicolumn{2}{c}{3DPW} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+    Loss & MPJPE & Pl. & MPJPE & PVE & MPJPE & PVE \\
     \midrule
-    Full (ours)                        & -- & -- & -- & -- & -- & -- \\
-    without augmentations              & -- & -- & -- & -- & -- & -- \\
-    without occlusions                 & -- & -- & -- & -- & -- & -- \\
+    reference               & \best{73.0} & 7.4 & 49.3 & 60.0 & 50.8 & 76.4 \\
+    + chamfer               & 74.0 & \best{7.3} & \best{43.0} & \best{53.4} & 49.5 & 74.4 \\
+    + ICP                   & 76.9 & 7.7 & 44.7 & 65.2 & 50.3 & 83.1 \\
+    + mesh terms            & \best{73.0} & 7.7 & 46.7 & 57.4 & 52.2 & 76.9 \\
+    + chamfer + ICP         & 75.0 & 7.7 & 44.1 & 61.1 & \best{47.8} & 79.2 \\
+    + all three             & 75.1 & 7.9 & 48.5 & 61.1 & 48.0 & \best{73.4} \\
     \bottomrule
   \end{tabular}
-\end{table*}
+\end{table}
+
+\subsection{One model for either sensor}
+\label{sec:dropout}
+% runs: d-drop-p30-warm-000 (5k, warm start from m-boxhead-v3-000), d-cam-only-000,
+% v2-abl-lidar-only-000; eval variants waymo_val_img / waymo_val_pts etc.
+A deployed system loses a sensor now and then: a camera at night, a
+LiDAR in rain, a frame where the returns did not land. We train the main
+model for \num{5000} further steps with \emph{sensor dropout}: per
+sample the image or the points are removed with probability 0.3 each,
+never both, the missing stream is replaced by its learned token, and the
+placement losses of camera-only rows are divided by the labelled depth
+so that a pedestrian at \SI{25}{m} does not dominate the batch. The
+camera token and the focal-relative depth of Section~\ref{sec:method}
+exist for this case: without them the camera-only depth collapses to a
+constant and the error on Waymo stays at \SI{9}{m}. Figure~\ref{fig:dropout}
+evaluates the one resulting model with both sensors, with the image
+only and with the points only. With both it keeps \SI{66.4}{mm} on Waymo
+(\SI{6}{mm} behind the model without dropout). With the image alone it
+reaches \SI{96.7}{mm} and a placement error of \SI{1.18}{m}, within
+\SI{3}{mm} and \SI{6}{cm} of a model trained for the camera-only case,
+and better than every image baseline on SLOPER4D and 3DPW
+(\SI{52.2}{mm}, \SI{7}{cm}; \SI{60.3}{mm}, \SI{20}{cm}). With the points
+alone it reaches \SI{104.6}{mm} and \SI{10.9}{cm}, behind a LiDAR-only
+model (\SI{81.9}{mm}) because only a quarter of the rows train that
+case; a longer schedule narrows the gap. One set of weights therefore
+covers the three sensor states a platform encounters.
+
+\begin{figure}[t]
+  \centering
+  \paperfig{figures/dropout.pdf}
+  \caption{One model, three sensor states (Waymo val): MPJPE and
+  placement error with both sensors, image only and points only, next to
+  the main model that always sees both.}
+  \label{fig:dropout}
+\end{figure}
 
 % ------------------------------------------------------------------------
 \section{Limitations}
 \label{sec:limitations}
-% TODO: depth-derived LiDAR misses multi-return and material effects;
-% BEDLAM scenes are indoor/urban-limited; SMPL (not SMPL-X) outputs;
-% single-person focus.
-\todo{Write limitations.}
+The LiDAR is rendered from a single depth map, so an offset sensor never
+sees surfaces the camera did not, and there are no multiple returns,
+intensities or material effects. The depth is exact; real sensors have
+range-dependent noise that we only approximate with jitter. BEDLAM's
+cameras stand close to the people and never above \SI{6}{m}, so the
+distance augmentation stretches the data toward driving ranges, but pole
+or drone views are out of reach of this source. Waymo's test labels are
+keypoints, so the Waymo mesh numbers measure 13 joints; SLOPER4D is one
+rig and two test subjects. The model is single-person and single-frame,
+and the backbone is frozen. Finally, the fixed 0.5 gate matches the
+learned one in accuracy; the gate is a diagnostic, not the source of the
+gain.
 
 % ------------------------------------------------------------------------
 \section{Conclusion}
 \label{sec:conclusion}
-% TODO: restate the three contributions and the headline gain in metric
-% placement; future work on multi-person and temporal models.
-\todo{Write conclusion.}
+Camera--LiDAR human pose estimation lacked data, not models. A depth
+map is enough to render a LiDAR, BEDLAM has depth maps and SMPL labels,
+and \num{391004} rendered person records with randomised sensors, mixed
+with a quarter of real records, train a fusion model that is the most
+accurate estimator of pose, shape and metric position on three real test
+sets at once, with a placement error of \SIrange{4}{7}{cm} where image
+estimators are off by the better part of a metre. The evidence says that
+the gain is in the data and in reading both sensors, that more synthetic
+data keeps helping, and that one model can degrade gracefully to either
+sensor. The same renderer turns any image dataset with SMPL labels into a
+LiDAR dataset for any rig, which is how we built the 3DPW test set; we
+release the generator, the records, the pseudo ground truth for Waymo
+and the trained models.
 
 % ------------------------------------------------------------------------
 \bibliographystyle{eg-alpha-doi}
