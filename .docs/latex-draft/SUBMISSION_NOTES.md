@@ -70,3 +70,24 @@ Source: SRMv2 instructions.
 
 - AI-generated content: CGF rules apply; any GenAI use in preparing the manuscript must be declared in the AI Use Declaration.
 - Best paper: Guenter Enderle Award; Best-of-Eurographics session at SIGGRAPH 2027.
+
+## Standalone paper (2026-10-31)
+
+The draft was rewritten as a standalone conference paper (10 body pages
+plus references, CGF `egpubl` style kept because the class is vendored and
+compiles; swap the class if the target venue needs another one).
+
+- Build: `make` in `.docs/latex-draft/` (latexmk + bibtex); `main.pdf`.
+- Figures: `uv run python lidar_bedlam/scripts/paper_figures.py all`
+  regenerates every file in `figures/` from the checkpoints, baseline
+  tables and run metrics (needs the local `outputs/` and `resources/`
+  links; the qualitative figures run the main checkpoint on the GPU once
+  and cache predictions under `outputs/ours/m-boxhead-v3/`).
+- Numbers: every table is annotated with the run names it quotes; the
+  scoreboard dump (`build_scoreboard.py` groups) and
+  `outputs/baselines/results_*.json` are the sources. Main model:
+  `m-boxhead-v3-000` (`configs/m_boxhead_v3.yaml`).
+- Open items before submission: author block and anonymity per venue,
+  the release link in the abstract and conclusion, a check of the
+  architecture figure's font size, and the 3DPW LiDAR being rendered
+  (stated in the text and table header).

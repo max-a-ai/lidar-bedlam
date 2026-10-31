@@ -666,17 +666,21 @@ matters less. A fixed 0.5 gate is the best row, the learned gate is
 \SIrange{2}{5}{mm} behind, the prior in between, all within the spread
 of seeds on SLOPER4D and 3DPW. We keep the learned gate in the main model
 for what it tells us (Figure~\ref{fig:gates}): after training, the head,
-arm and hand queries read the image in the early layers and the root,
-torso and shape queries read the LiDAR, which is the routing we
-hypothesised, but the last layer mixes both for every group, and the
-network reaches the same accuracy when forced to mix uniformly.
+limb, hand and foot queries read the image in every layer (gate
+\numrange{0.91}{1.00}), while the root, torso and shape queries start at
+the LiDAR (\numrange{0.09}{0.51} in the first layer) and move toward the
+image in the last two layers (\numrange{0.50}{0.77}). That is the routing
+we hypothesised, metric quantities from the points and articulation from
+the pixels, yet the network reaches the same accuracy when forced to mix
+uniformly, so the gate is a diagnostic rather than the source of the
+gain.
 
 \begin{figure*}[t]
   \centering
   \paperfig[0.9\linewidth]{figures/gates.pdf}
   \caption{Learned image gate per decoder layer and joint group, averaged
-  over Waymo val (1 = image, 0 = LiDAR). The routing follows the prior in
-  the first layers and mixes in the last.}
+  over Waymo val (1 = image, 0 = LiDAR). Limb groups read the image
+  throughout; root, torso and shape read the LiDAR first and mix later.}
   \label{fig:gates}
 \end{figure*}
 
