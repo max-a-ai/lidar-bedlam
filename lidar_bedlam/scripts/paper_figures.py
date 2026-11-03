@@ -860,7 +860,7 @@ def fig_teaser() -> None:
     """Waymo frame with our meshes (left) and the sweep in 3D (right)."""
     from PIL import Image
 
-    folder = ROOT / "outputs" / "figures" / "waymo_header"
+    folder = ROOT / "outputs" / "figures" / "waymo_header_v3"
     imgs = [
         _crop_white(np.asarray(Image.open(folder / f).convert("RGB")))
         for f in ("header_image.png", "header_sweep.png")

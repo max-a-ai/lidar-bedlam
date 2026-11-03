@@ -91,3 +91,14 @@ compiles; swap the class if the target venue needs another one).
   the release link in the abstract and conclusion, a check of the
   architecture figure's font size, and the 3DPW LiDAR being rendered
   (stated in the text and table header).
+
+### Teaser provenance (2026-11-03)
+`figures/teaser.*` is assembled from `outputs/figures/waymo_header_v3/`, rendered by
+`outputs/figures/waymo_header/waymo_header.py` + `waymo_header_render.py` with
+`configs/m_boxhead_v3.yaml` and `outputs/helma/ckpt/m-boxhead-v3-000/last.pt`
+(step 15,000, the paper's main model). The earlier `waymo_header/` images were made
+on 2026-09-15 with `abl-anchor-points-000/best.pt` (a 3.5k-step ablation) and must
+not be used. Every mesh in `figures/qualitative.*` comes from the same v3 checkpoint
+(`outputs/ours/m-boxhead-v3/*.npz`, `meta/step` 15000); Waymo "GT" there is pseudo-GT
+v3 (SMPL fits to the 13 keypoints), SLOPER4D and 3DPW GT is the datasets' own SMPL.
+
