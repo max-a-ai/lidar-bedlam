@@ -184,6 +184,21 @@ in cm); BEDLAM 2.0 skipped.
 
 ## Model
 
+### 2026-11-04 — LiDAR-HMR ported for on-vehicle inference (100 ms budget)
+`lidar_bedlam/models/lidar_hmr/` is a pure-PyTorch port of the release
+LiDAR-HMR (weights exported once from the conda env by
+`scripts/baselines/export_lidar_hmr.py`): padded static-shape PTv2
+backbone, vectorised vote, dense-adjacency graphormer cascade, sync-free
+mesh IK with a Jacobi Procrustes (the SVD cannot be CUDA-graph captured)
+in 17 stages that keep the original's index-order semantics. Matches the
+original to 0.5 mm per vertex on real clouds and to the same Waymo-val
+MPJPE (84.7 at 1,024 points; 85.6 at the 512-point deployment default,
+fp16 identical). `runner.FastLidarHmr`: batch buckets, one CUDA graph per
+bucket in a shared pool, fp16 autocast. RTX 4090: the stock model fits 7
+persons in 100 ms (46 ms for one), the port 64 persons in 52 ms
+(10 ms for one; ~120 in two chunks). Orin not measured (no device): the
+bench command and the fallbacks are in `.docs/deploy_lidar_hmr.md`.
+
 ### 2026-09-15 — point-anchored translation, surface and mesh losses
 `model.transl_anchor: points`: pelvis = centroid of the valid input points
 + learned offset (LiDAR-HMR places this way; the scan alone gives 0.11 m
