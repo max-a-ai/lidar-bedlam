@@ -1468,6 +1468,11 @@ still says queued; it finished on 2026-10-19. `/hnvme` is 91 % full.
 six days before the submission target: run `ws_extend lidar-bedlam 90`
 on a Helma frontend before then.
 
+Pushed 3b71074..91ee743 after the push review; Helma pulled to `91ee743`,
+`uv lock --check` clean. Submitted job 1590327 (`m-shape-prior`: the two
+15k shape-prior tests) and 1590328 (`m-v3-40k`: main-v3, mix90-v3,
+main-kp-shape at 40k), both with `real/v1_pseudo3` staged.
+
 ### 2026-09-15 — cluster2 as a second host
 7x RTX 4090, single-node Slurm, NAS-backed data; NFS memmaps are
 latency-bound, a sequential read into the page cache fixes it for sets
