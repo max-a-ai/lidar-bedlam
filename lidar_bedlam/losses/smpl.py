@@ -211,6 +211,13 @@ def mesh_bottom(vertices: Tensor) -> Tensor:
     return vertices[..., 1].amax(1)
 
 
+def shape_prior_loss(betas: Tensor, batch: dict[str, Tensor]) -> Tensor:
+    """Mean squared beta over the rows without a mesh label; SMPL betas are
+    unit-variance shape coefficients, so this is a standard Gaussian prior."""
+    per_sample = (betas.float() ** 2).mean(1)
+    return _masked_mean(per_sample, ~batch["has_smpl"].bool())
+
+
 def ground_box_loss(
     vertices: Tensor, batch: dict[str, Tensor], tol: float = GROUND_TOLERANCE_M
 ) -> Tensor:
@@ -285,6 +292,10 @@ class LossWeights:
     normal: float = 0.0
     edge: float = 0.0
     pose_prior: float = 0.0  # unobserved joints of unlabelled-mesh rows
+    # zero-mean unit Gaussian on the betas of rows without a mesh label:
+    # keypoint-only rows leave the shape free and it drifts (|beta| 12-17
+    # on Waymo after 80k steps, real bodies near 3)
+    shape_prior: float = 0.0
     # distance of the predicted body pose to its round trip through the
     # frozen TokenHMR tokenizer (rows without a mesh label): a data-driven
     # plausibility prior on the pose manifold
@@ -348,6 +359,8 @@ class FusionLoss:
             parts["pose_prior"] = _masked_mean(
                 energy, ~batch["has_smpl"].bool()
             )
+        if self.w.shape_prior > 0:
+            parts["shape_prior"] = shape_prior_loss(pred["betas"], batch)
         if self.tokenizer is not None and self.w.token_prior > 0:
             parts["token_prior"] = _masked_mean(
                 token_manifold_distance(

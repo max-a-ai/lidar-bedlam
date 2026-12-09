@@ -116,6 +116,7 @@ class LossSection:
     normal: float = 0.0
     edge: float = 0.0
     pose_prior: float = 0.0  # unobserved joints of rows without a mesh label
+    shape_prior: float = 0.0  # mean beta^2 of rows without a mesh label
     token_prior: float = 0.0  # tokenizer round-trip distance, mesh-less rows
     token_commit: float = 0.25  # VQ commitment of the token pose head
     # rows without points: placement errors divided by the label depth

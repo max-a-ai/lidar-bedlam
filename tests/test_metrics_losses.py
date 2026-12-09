@@ -248,3 +248,16 @@ def test_summary_reports_floating_height() -> None:
         summarize([s(float("nan"))]).float_m
         != summarize([s(float("nan"))]).float_m
     )  # nan
+
+
+def test_shape_prior_only_on_rows_without_mesh() -> None:
+    import torch
+
+    from lidar_bedlam.losses.smpl import shape_prior_loss
+
+    betas = torch.tensor([[3.0] * 10, [1.0] * 10, [0.0] * 10])
+    batch = {"has_smpl": torch.tensor([1, 0, 0])}
+    # labelled row ignored; mean beta^2 of the other two = (1 + 0) / 2
+    assert torch.isclose(shape_prior_loss(betas, batch), torch.tensor(0.5))
+    all_labelled = {"has_smpl": torch.ones(3)}
+    assert shape_prior_loss(betas, all_labelled).item() == 0.0
