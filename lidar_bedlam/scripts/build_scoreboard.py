@@ -206,6 +206,26 @@ GROUPS: list[Group] = [
         pending=True,
     ),
     Group(
+        "Shape fix and pseudo-GT v3 headline (2026-12-09)",
+        "Keypoint-only Waymo rows leave the body shape unsupervised and it "
+        "drifts (|beta| 12-17 on Waymo after 80k steps, real bodies near 3). "
+        "15k tests: a Gaussian shape prior on rows without a mesh label, on "
+        "the m-boxhead split. 40k runs: the headline mixtures with Waymo on "
+        "pseudo-GT v3, and the keypoint-only twin with the prior; fixed "
+        "schedule, no early stop.",
+        [
+            ("kp + shape prior 0.01, 15k", ["m-boxhead-kp-shape-000"]),
+            ("kp + shape prior 0.1, 15k", ["m-boxhead-kp-shape10-000"]),
+            ("main v2 mixture, pseudo-GT v3, 40k", ["m-main-v3-40k-000"]),
+            ("mix90, pseudo-GT v3, 40k", ["m-mix90-v3-40k-000"]),
+            (
+                "main v2 mixture, kp + shape prior, 40k",
+                ["m-main-kp-shape-40k-000"],
+            ),
+        ],
+        pending=True,
+    ),
+    Group(
         "Debug: realism experiments (15k steps, main split)",
         "Runs that test how to get realistic bodies from Waymo rows: the "
         "refit pseudo-GT v3 labels (hip-centre term, joint offsets), the "
@@ -215,8 +235,14 @@ GROUPS: list[Group] = [
         "head throughout; kp = Waymo keypoints only.",
         [
             ("pseudo-GT v3 (root term, joint offsets)", ["m-boxhead-v3-000"]),
-            ("dropout p=0.5 warm, 15k (one model, 3 sensor cases)", ["m-drop-p50-warm-000"]),
-            ("dropout p=0.5 warm + ground terms, 15k", ["m-drop-p50-warm-ground-000"]),
+            (
+                "dropout p=0.5 warm, 15k (one model, 3 sensor cases)",
+                ["m-drop-p50-warm-000"],
+            ),
+            (
+                "dropout p=0.5 warm + ground terms, 15k",
+                ["m-drop-p50-warm-ground-000"],
+            ),
             ("token prior, kp", ["d-token-prior-kp-000"]),
             ("token prior, pseudo-GT v3", ["d-token-prior-v3-000"]),
             ("token head, kp", ["d-token-head-kp-000"]),
