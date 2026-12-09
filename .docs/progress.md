@@ -5,44 +5,51 @@ the bottom. All three use the same sections: **Data**, **Model**,
 **Experiments**, **Paper**, **Housekeeping**. Log entries are newest first
 within a section and carry the commit that made them.
 
-Target: Eurographics 2027 full paper (abstract 25 Sep 2026, paper 1 Oct
-2026, double-blind, 10 pages). Claim and run ladder: `story.md`.
+Target (since 2026-12-09): a publication-ready submission in about 1.5
+months, by **2027-01-20**. Eurographics 2027 (1 Oct 2026) and RSS 2027
+Stage 1 (4 Dec 2026) have passed; the recommended venue is RA-L with the
+ICRA/IROS option (rolling submission, 6 pages + 2 paid, IEEE two-column).
+The earlier EG timetable is in git history. Claim and run ladder:
+`story.md`.
 
 # Timetable
 
 ```mermaid
 gantt
-    title lidar-bedlam to the EG 2027 deadline
+    title lidar-bedlam to a submission by 2027-01-20
     dateFormat  YYYY-MM-DD
     axisFormat  %d.%m.
-    section Data
-    BEDLAM audit, loaders, simulator      :done,    d1, 2026-09-08, 2026-09-10
-    Labels, generator, real shards, tokens:done,    d2, 2026-09-10, 2026-09-12
-    Pool on Helma, pseudo-GT, 3DPW shards :done,    d3, 2026-09-12, 2026-09-15
-    Simulator fix, synth v2 regeneration  :         d4, 2026-09-16, 2026-09-19
-    Backbone tokens S/B/L                 :         d5, 2026-09-18, 2026-09-21
-    section Model
-    Fusion model, trainer, Slurm chain    :done,    m1, 2026-09-09, 2026-09-11
-    Surface and mesh losses, early stop   :done,    m2, 2026-09-14, 2026-09-15
-    Localisation, point anchor, fusion    :active,  m3, 2026-09-15, 2026-09-19
-    Backbone ladder, inference benchmark  :         m4, 2026-09-19, 2026-09-24
     section Experiments
-    Finals, fusion, synthesis, scaling    :done,    e1, 2026-09-13, 2026-09-15
-    Baselines scored with our protocol    :done,    e2, 2026-09-14, 2026-09-15
-    Loss and anchor ablations, 3DPW eval  :active,  e3, 2026-09-15, 2026-09-18
-    SAM 3D Body, 3DPW in the mixture      :         e4, 2026-09-18, 2026-09-24
+    Shape-fix tests, v3 headline runs (40k)  :active, e1, 2026-12-09, 2026-12-12
+    Pick main, rerun data and scaling on it  :        e2, 2026-12-12, 2026-12-22
+    Fusion ablations, runtime table           :        e3, 2026-12-14, 2026-12-23
+    section Housekeeping
+    Extend the Helma workspace (expires 14.01.) :crit, h1, 2026-12-09, 2026-12-16
     section Paper
-    Skeleton, story, related work         :done,    p1, 2026-09-10, 2026-09-11
-    Metrics paragraph, architecture figure:done,    p2, 2026-09-14, 2026-09-15
-    Data + method sections                :         p3, 2026-09-16, 2026-09-21
-    Abstract deadline                     :milestone, 2026-09-25, 0d
-    Results, ablations, final             :         p4, 2026-09-21, 2026-10-01
-    Paper deadline                        :milestone, 2026-10-01, 0d
+    Re-score tables, figures on the new main :        p1, 2026-12-22, 2027-01-05
+    Rewrite to RA-L format (8 pages)          :        p2, 2027-01-02, 2027-01-15
+    Internal review, final pass               :        p3, 2027-01-15, 2027-01-20
+    Submission                                :milestone, 2027-01-20, 0d
 ```
 
 # Log
 
 ## Data
+
+### 2026-12-09 — pseudo-GT v1, v2, v3 side by side
+`lidar_bedlam/scripts/plot_pseudo_gt_versions.py` draws the same Waymo
+training records (hash order, one per sequence, 4,044 records have a mesh
+in all three) under each label version: crop with the projected mesh and
+the 2D keypoints, then front and side views with LiDAR, meshes and 3D
+keypoints. Output `outputs/figures/pseudo_gt_versions/pseudo_gt_v1_v2_v3.png`
+plus a `.tsv` of per-record keypoint distance, |beta|, chamfer and
+confidence. On six records: v1 bends wrists outward (the hand artefact the
+v2 neutral-wrist fix removed); v2 and v3 agree in pose and shape (|beta|
+0.7-2.0 for all three versions, so the labels themselves are not the
+pear-shape source); v3 carries higher confidences on records where v2
+was unsure (0.51 vs 0.08 on the first). The keypoint column is the raw
+mesh-joint distance without v3's joint-convention offsets, so v1 (fit to
+keypoints alone, no LiDAR term) looks best there by construction.
 
 ### 2026-10-15 00:50 — BEV trunk dummy from HEAL PointPillars (8c60386)
 First test of "SMPL from BEV features": `models/bev_pillars.py` ports HEAL's
@@ -288,6 +295,49 @@ rotations, translation via crop intrinsics), differentiable SMPL, 3D box;
 `notebooks/capabilities.ipynb` (now `notebooks/000-capabilities.ipynb`).
 
 ## Experiments
+
+### 2026-12-09 — keypoint-only Waymo leaves body shape unsupervised; new runs
+The sample board showed pear-shaped bodies on Waymo for four of the five
+headline rows. Cause: on keypoint-only Waymo shards (`real/v1`)
+`has_smpl` is 0, so the betas loss is off on every Waymo row and nothing
+else constrains shape (the pose prior acts on rotations only). Shape norm
+|beta| on Waymo, real bodies near 3:
+
+| run | Waymo labels | Waymo share | steps | |beta| Waymo |
+|---|---|---|---|---|
+| m-boxhead-000 | pseudo-GT v2 | 3.8 % | 15k | 2.35 |
+| m-boxhead-v3-000 | pseudo-GT v3 | 3.8 % | 15k | 2.83 |
+| m-boxhead-kp-000 | keypoints | 3.8 % | 15k | 4.22 |
+| b-ratio-90-001 | pseudo-GT v2 | 1.5 % | 80k | 2.57 |
+| four kp headline runs | keypoints | 10 % | 80k | 12.7-17.5 |
+
+The table missed it because Waymo is scored on 13 joints with no mesh
+label, and shape freedom even helps the joint fit (kp 59.8 vs v3 60.3 mm).
+
+Second finding: every 80k headline run trained past its optimum. Best
+Waymo MPJPE came at 6k-44k (59.7-60.3 mm), the scored `last.pt` at 80k is
+3.4-5.4 mm worse, SLOPER4D and 3DPW peak at 20k-60k. The 15k
+`m-boxhead-v3-000` already matches the headline best on Waymo (60.3 mm).
+
+New loss term `loss.shape_prior` (`losses/smpl.py:shape_prior_loss`): mean
+beta^2 on rows without a mesh label, a standard Gaussian prior; default 0.
+Five runs (configs `m_boxhead_kp_shape{,10}.yaml`, `m_main_v3_40k.yaml`,
+`m_mix90_v3_40k.yaml`, `m_main_kp_shape_40k.yaml`; scoreboard group "Shape
+fix and pseudo-GT v3 headline"):
+
+- `m-boxhead-kp-shape-000`, `m-boxhead-kp-shape10-000`: 15k on the
+  m-boxhead split, prior 0.01 and 0.1; read |beta| on Waymo against 4.22
+  and 2.83 and Waymo MPJPE against 59.8 / 60.3.
+- `m-main-v3-40k-000`: main v2 mixture (Waymo 10 %) on pseudo-GT v3.
+- `m-mix90-v3-40k-000`: mix90 on v3, separating label version from share
+  against `b-ratio-90-001`.
+- `m-main-kp-shape-40k-000`: twin of `m-main-v3-40k` on keypoints with the
+  prior 0.01 (weight fixed before the 15k tests read out).
+
+All 40k runs use a fixed schedule without early stopping, so the scored
+checkpoint is not picked on the test sets. Submission: two chained jobs,
+`STAGE_DIRS` must add `real/v1_pseudo3`. Status of the submission is in
+the Housekeeping entry of the same date.
 
 ### 2026-09-17 05:20 — pseudo-GT v2: unobserved wrists and feet at rest
 First b-series val plots showed bent palms: the v2 labels had inherited
@@ -1406,6 +1456,18 @@ contribution bullets; 6.3 extrinsics questions.
 
 ## Housekeeping
 
+### 2026-12-09 — Helma state
+Helma checkout clean at `71288e5` = origin/main (local main 5 commits
+ahead, unpushed). Queue empty; every run under `outputs/` has its DONE
+marker. Never full-set evaluated: `m-boxhead-v3-000` (the paper's main;
+val plots only by design), the four `d-token-*`, `t-short-*`, the
+`d-drop-*` sweep and `m-modality-dropout-000`. `m-drop-p50-warm(-ground)`
+were never submitted. The `d-drop-sweep` row in `monitor_handoff.md`
+still says queued; it finished on 2026-10-19. `/hnvme` is 91 % full.
+**The `lidar-bedlam` workspace expires 2027-01-14 (2 extensions left)**,
+six days before the submission target: run `ws_extend lidar-bedlam 90`
+on a Helma frontend before then.
+
 ### 2026-09-15 — cluster2 as a second host
 7x RTX 4090, single-node Slurm, NAS-backed data; NFS memmaps are
 latency-bound, a sequential read into the page cache fixes it for sets
@@ -1449,6 +1511,16 @@ dataset survey.
 
 Ordered by dependency: localisation first, the rest builds on a model
 whose placement is competitive.
+
+## Publication sprint (to 2027-01-20)
+
+- [ ] Read the two 15k shape-prior tests; if |beta| on Waymo stays near 3 without losing MPJPE, the prior goes into every keypoint-only recipe.
+- [ ] Read the three 40k runs; pick the paper's main (v3 labels unless the kp + prior twin wins); compare against `m-boxhead-v3-000` (current Table 1 main).
+- [ ] Rerun the data mixture (Table 2) and scaling (Figure scaling) on the chosen recipe: the current rows are keypoint-only Waymo, 80k with early stop.
+- [ ] Resolve the Table 1 Waymo mAP mismatch (0.636 scoreboard vs 0.50 local re-eval).
+- [ ] Runtime table of the fusion model on the 4090; Orin numbers for the LiDAR-HMR port.
+- [ ] Extend the Helma workspace before 2027-01-14.
+- [ ] Rewrite to RA-L format: gate as a diagnostic, method as two-stream decoder with point anchor.
 
 ## Data
 
