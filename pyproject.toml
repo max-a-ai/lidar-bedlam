@@ -83,6 +83,7 @@ select = [
 # the page template (CSS, prose) is embedded as strings
 "lidar_bedlam/scripts/build_scoreboard.py" = ["E501"]
 "lidar_bedlam/scripts/pocket_board.py" = ["E501"]
+"lidar_bedlam/scripts/build_sample_board.py" = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"
