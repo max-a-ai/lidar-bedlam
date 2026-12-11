@@ -11,11 +11,12 @@ opens depends on the tab:
   per validation set and eval param, with the best published pipeline as a
   dashed line at its table value. Checkboxes in the header switch terms and
   params for every open row; the x axis is steps or epochs.
-- **Qualitative**: three fixed records of the chosen validation set, drawn
+- **Qualitative**: five fixed records (three Waymo, one SLOPER4D, one
+  3DPW; ``PER_SET``), drawn
   as the crop with the run's mesh projected through its intrinsics and as a
   rotatable 3D view of the LiDAR returns, the mesh and the label, with the
   run's errors on each record. At most three rows are open at once (each
-  open row holds three WebGL scenes).
+  open row holds five WebGL scenes, a browser allows about sixteen).
 
 The records are those of ``build_sample_board``: ordered by a hash of the
 record key, one per sequence while the split has enough, never chosen by a
@@ -52,7 +53,6 @@ from lidar_bedlam.metrics.protocol import sample_metrics
 from lidar_bedlam.scripts import build_scoreboard as sb
 from lidar_bedlam.scripts import pocket_board as pb
 from lidar_bedlam.scripts.build_sample_board import (
-    N_SAMPLES,
     PLOTLY,
     SOURCES,
     _b64_mm,
@@ -85,6 +85,9 @@ SKIP_TRAIN = {"train/lr", "train/epoch"}
 # checkpoint keys a current model may lack without touching the mesh
 HARMLESS_MISSING = re.compile(r"^(no_points|heads\.box_head\.)")
 CACHE_VERSION = 1
+# five fixed records per run; Waymo gets three because it has no mesh label,
+# so it is where an unrealistic body shape hides behind good joint numbers
+PER_SET = {"waymo_val": 3, "sloper4d_test": 1, "threedpw_test": 1}
 DATA_DIR = "lidar-bedlam-data"  # staging folder name on the compute nodes
 
 
@@ -187,7 +190,7 @@ def shared_samples(
     for source, (name, seq_part) in SOURCES.items():
         src = next(s for s in cfg.data.val if s.name == source)
         index = ValIndex(cfg_path, source)
-        keys = fixed_keys(index, seq_part, N_SAMPLES)
+        keys = fixed_keys(index, seq_part, PER_SET[source])
         ds = build_dataset(src, cfg, train=False)
         idx = dataset_indices(source_shards(src), keys)
         batch = next(
@@ -404,7 +407,6 @@ def page(data: dict[str, Any]) -> str:
     <div class="seg mini-seg" id="xaxis" role="group" aria-label="x axis"><button data-x="step">steps</button><button data-x="epoch">epochs</button></div>
   </div>
   <div class="ctl" id="ctl-qual">
-    <div class="seg mini-seg" id="ds" role="group" aria-label="validation set"></div>
     <label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label>
     <label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label>
     <span class="hint">at most three rows open; a fourth closes the oldest</span>
@@ -416,7 +418,7 @@ def page(data: dict[str, Any]) -> str:
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
 <details class="grp"><summary><span class="t">Notes</span></summary><div class="notes">
 <p><b>Training curves</b> are read from each run's <code>metrics.jsonl</code>: train-loss terms as a rolling median over {LOSS_WINDOW} logged rows, evaluations at every validation pass. The trainer logs no validation loss; the validation metrics are the held-out signal. The dashed line is the best published pipeline at its table value.</p>
-<p><b>Samples</b> are the same three records per set on every build, picked by a hash of the record key, one per sequence while the set has three (SLOPER4D test has two), never by a metric. Meshes come from each run's <code>last.pt</code>, built from its own <code>config.json</code>; the grey returns are exactly those the model was given. 3DPW has no LiDAR sensor, its returns are simulated on the label mesh. Waymo labels are 3D keypoints: no label mesh, no PVE, so Waymo is where an unrealistic body shape can hide behind good joint numbers.</p>
+<p><b>Samples</b> are the same five records on every build (three Waymo, one SLOPER4D, one 3DPW), picked by a hash of the record key, one per sequence, never by a metric. Each crop is stored once and every run's mesh is projected onto it. Meshes come from each run's <code>last.pt</code>, built from its own <code>config.json</code>; the grey returns are exactly those the model was given. 3DPW has no LiDAR sensor, its returns are simulated on the label mesh. Waymo labels are 3D keypoints: no label mesh, no PVE, so Waymo is where an unrealistic body shape can hide behind good joint numbers.</p>
 </div></details>
 </main>
 <script src="{PLOTLY}"></script>
@@ -455,12 +457,12 @@ tr.xp>td{background:var(--ground)!important;white-space:normal;padding:8px 10px 
 .plot{min-width:0;background:var(--panel);border:1px solid var(--rule);border-radius:8px}
 .plot.evalf{height:330px}
 .empty{display:grid;place-items:center;color:var(--muted);font-size:.78rem;height:100%;min-height:60px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
 .card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px;display:grid;gap:4px;min-width:0;align-content:start}
 .card h3{margin:0;font:500 .68rem "IBM Plex Mono",monospace;overflow-wrap:anywhere}
 .card .meta{font-size:.66rem;color:var(--muted)}.card .meta .warn{color:var(--r-ink)}
 .card .plot{border:0}
-.plot.img{aspect-ratio:1;width:100%}.plot.sc{height:300px}
+.plot.img{aspect-ratio:1;width:100%}.plot.sc{height:240px}
 body .card table.mt{table-layout:auto;width:100%}
 body .card table.mt th,body .card table.mt td{padding:2px 4px;font-size:.68rem;letter-spacing:0;text-align:right}
 body .card table.mt th{font-size:.56rem;border-top:0}
@@ -475,7 +477,7 @@ const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
 const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: null, queueOpen: false,
-  openQ: [], openL: [], on: {}, terms: {}, x: "step", ds: "waymo_val", gt: true, lidar: true};
+  openQ: [], openL: [], on: {}, terms: {}, x: "step", gt: true, lidar: true};
 try { Object.assign(state, JSON.parse(localStorage.getItem("board") || "{}")); } catch (e) {}
 const fromHash = () => { const h = location.hash.slice(1); const t = Object.keys(TABS).find(k => TABS[k] === h); if (t) state.tab = t; };
 fromHash();
@@ -618,17 +620,17 @@ function fillQual(box, r) {
     const host = box.querySelector(".cards");
     if (!d.q) { host.innerHTML = `<div class="empty">${esc(d.note || "no meshes")}</div>`; return; }
     faces(sh.faces);
-    const src = sh.sources.find(x => x.id === state.ds) || sh.sources[0], recs = d.q[src.id] || [];
+    const all = sh.sources.flatMap(src => src.samples.map((s, i) => ({s, o: (d.q[src.id] || [])[i], set: src.name})));
     const label = splitName(r.label)[0];
-    host.innerHTML = src.samples.map((s, i) => {
-      const o = recs[i], gt = s.gt_mesh ? "SMPL label mesh" : "3D keypoints only, no mesh label";
+    host.innerHTML = all.map(({s, o, set}) => {
+      const gt = s.gt_mesh ? "SMPL label mesh" : "3D keypoints only, no mesh label";
       const warn = o && o.clipped ? '<span class="warn"> · mesh more than 32 m off-centre, clipped</span>' : "";
-      return `<article class="card"><h3>${esc(s.key)}</h3><div class="meta">${o && o.depth_m != null ? o.depth_m + " m away · " : ""}${s.n_points} returns · label: ${gt}${o ? "" : ' · <span class="warn">no prediction for this record</span>'}${warn}</div>`
+      return `<article class="card"><h3><b>${esc(set)}</b> ${esc(s.key)}</h3><div class="meta">${o && o.depth_m != null ? o.depth_m + " m away · " : ""}${s.n_points} returns · label: ${gt}${o ? "" : ' · <span class="warn">no prediction for this record</span>'}${warn}</div>`
         + `<div class="plot img"></div><div class="plot sc"></div>${recTable(o)}</article>`;
     }).join("");
     const cards = host.querySelectorAll(".card");
-    src.samples.forEach((s, i) => {
-      const o = recs[i], [ti, li] = imageFig(s, o, label), [ts, ls] = sceneFig(s, o, label);
+    all.forEach(({s, o}, i) => {
+      const [ti, li] = imageFig(s, o, label), [ts, ls] = sceneFig(s, o, label);
       Plotly.react(cards[i].querySelector(".img"), ti, li, FLAT); Plotly.react(cards[i].querySelector(".sc"), ts, ls, CONFIG);
     });
   }).catch(e => { if (box.isConnected) box.querySelector(".cards").innerHTML = `<div class="empty">could not load: ${esc(e.message)}</div>`; });
@@ -661,9 +663,6 @@ function renderControls() {
   t.innerHTML = "<legend>loss terms</legend>" + D.terms.map(n => `<label><input type="checkbox" data-k="${esc(n)}"${state.terms[n] !== false ? " checked" : ""}>${esc(n)}</label>`).join("");
   t.querySelectorAll("input").forEach(i => i.onchange = () => { state.terms[i.dataset.k] = i.checked; save(); render(); });
   document.querySelectorAll("#xaxis button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.x === state.x); b.onclick = () => { state.x = b.dataset.x; save(); render(); }; });
-  const ds = document.getElementById("ds");
-  ds.innerHTML = D.sources.map(s => `<button data-id="${s.id}" aria-pressed="${s.id === state.ds}">${esc(s.name)}</button>`).join("");
-  ds.querySelectorAll("button").forEach(b => b.onclick = () => { state.ds = b.dataset.id; save(); render(); });
 }
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide); document.getElementById("wide").checked = wide;
