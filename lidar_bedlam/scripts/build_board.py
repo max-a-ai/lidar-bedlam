@@ -387,13 +387,23 @@ def page(data: dict[str, Any]) -> str:
 <meta name="claude:search" content="A scoreboard of human pose and shape estimation from camera and LiDAR: every training run as a table row with its evaluation numbers, grouped into main runs and ablations. Two tabs: clicking a row opens its training curves (loss terms and validation metrics over steps or epochs) or its predictions on fixed validation records as image overlays and rotatable 3D meshes with LiDAR point clouds. Resembles a machine-learning experiment dashboard or leaderboard.">
 {link}
 <style>{pocket_css}{STYLE}</style>
-</head><body><main>
-<header class="top">
-  <div class="hrow"><div><div class="stamp" id="stamp"></div><h1>LiDAR-BEDLAM Scoreboard</h1></div>
-    <div class="tabs" role="tablist" aria-label="view">
-      <button role="tab" id="tab-quant" data-tab="quant">Quantitative</button>
-      <button role="tab" id="tab-qual" data-tab="qual">Qualitative</button>
-    </div></div>
+</head><body>
+<header class="bar">
+  <div class="r1">
+    <time class="when" id="stamp"></time>
+    <h1>LiDAR-BEDLAM</h1>
+    <div class="acts">
+      <button type="button" id="theme" aria-label="switch light or dark mode"></button>
+      <button type="button" id="dl">Download HTML</button>
+    </div>
+  </div>
+  <div class="tabs" role="tablist" aria-label="view">
+    <button role="tab" id="tab-quant" data-tab="quant">Quantitative</button>
+    <button role="tab" id="tab-qual" data-tab="qual">Qualitative</button>
+  </div>
+</header>
+<main>
+<section class="controls">
   <div class="seg" id="metric" role="group" aria-label="metric"></div>
   <div class="tools">
     <label><input type="checkbox" id="wide"> all metrics side by side</label>
@@ -412,7 +422,7 @@ def page(data: dict[str, Any]) -> str:
     <span class="hint">at most three rows open; a fourth closes the oldest</span>
   </div>
   <div class="queue" id="queue"></div>
-</header>
+</section>
 <div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span>· <span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo, <span class="tag no">✗ kp</span>keypoints only · click a row to open it · click a column to sort</span></div>
 <div id="groups"></div>
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
@@ -432,11 +442,22 @@ STYLE = """
 :root{--s1:#2a78d6;--gtc:#1A2421;--lidar:#8A938F}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--s1:#3987e5;--gtc:#E7ECE9;--lidar:#7E8A85}}
 :root[data-theme="dark"]{--s1:#3987e5;--gtc:#E7ECE9;--lidar:#7E8A85}
-.hrow{display:flex;gap:8px 16px;align-items:end;justify-content:space-between;flex-wrap:wrap}
-.tabs{display:flex;gap:0;border:1px solid var(--rule);border-radius:999px;overflow:hidden}
-.tabs button{border:0;background:var(--panel);color:var(--ink);padding:6px 14px;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;min-height:34px}
-.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
-.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* the frozen bar: title row, then the two tabs across the full width */
+header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(--panel);border-bottom:1px solid var(--rule);box-shadow:0 1px 6px rgba(0,0,0,.06)}
+.r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 14px}
+.r1 h1{font-size:1.35rem;text-align:center;margin:0}
+.when{font-size:.72rem;letter-spacing:.06em;color:var(--muted);font-family:"IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:5px 10px;font:inherit;font-size:.76rem;font-weight:500;cursor:pointer;min-height:32px;white-space:nowrap}
+.acts button:disabled{opacity:.6;cursor:progress}
+.acts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
+.tabs button{border:0;border-bottom:3px solid transparent;background:var(--panel);color:var(--muted);padding:9px 8px 7px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;min-height:42px}
+.tabs button+button{border-left:1px solid var(--rule)}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--ground)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.controls{display:grid;gap:8px;padding:10px 0 4px;border-bottom:1px solid var(--rule)}
+@media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{padding:5px 7px}}
 .ctl{display:none;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:.76rem;color:var(--muted)}
 body.t-quant #ctl-quant,body.t-qual #ctl-qual{display:flex}
 .ctl label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
@@ -499,8 +520,12 @@ function tag(r) { if (r.kind !== "ours" || r.labels == null) return ""; return r
 function nameCell(r) { const [head, rest] = splitName(r.label); const sub = [rest, r.note].filter(Boolean).join(" · "); return `${tag(r)}${esc(head)}${sub ? `<small>${esc(sub)}</small>` : ""}`; }
 
 // one fetch per data file, shared by every row and both tabs
+const EMBED = (() => { const el = document.getElementById("files"); try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; } })();
+// the page as served, before any rendering: the base of the downloadable copy
+const PRISTINE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 const files = new Map();
 function load(name) {
+  if (EMBED && name in EMBED) return EMBED[name] ? Promise.resolve(EMBED[name]) : Promise.reject(new Error("not packed: " + name));
   if (!files.has(name)) files.set(name, fetch("data/" + name).then(r => { if (!r.ok) throw new Error(r.status + " " + name); return r.json(); }));
   return files.get(name);
 }
@@ -666,7 +691,7 @@ function renderControls() {
 }
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide); document.getElementById("wide").checked = wide;
-  document.getElementById("stamp").textContent = D.stamp;
+  document.getElementById("stamp").textContent = "created " + D.stamp;
   document.getElementById("unit").textContent = wide ? "mm unless stated; transl in m; mAP higher is better" : unit(state.metric);
   renderControls();
   const seg = document.getElementById("metric"); seg.innerHTML = "";
@@ -719,6 +744,43 @@ window.addEventListener("resize", () => { const now = window.innerWidth >= AUTO_
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 const themeWatch = new MutationObserver(render);
 themeWatch.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+// light / dark: follows the viewer until switched, then remembered
+const themeBtn = document.getElementById("theme");
+function effectiveDark() { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+function labelTheme() { const dark = effectiveDark(); themeBtn.textContent = dark ? "☀ Light" : "☾ Dark"; themeBtn.setAttribute("aria-pressed", dark); }
+try { const t = localStorage.getItem("board-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
+themeBtn.onclick = () => { const t = effectiveDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("board-theme", t); } catch (e) {} labelTheme(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", labelTheme);
+new MutationObserver(labelTheme).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+labelTheme();
+
+// download: one self-contained HTML with every data file inlined
+const dlBtn = document.getElementById("dl");
+const DL = window.claude && typeof window.claude.use === "function" ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+async function download() {
+  dlBtn.disabled = true;
+  try {
+    const names = ["shared.json", ...new Set(D.groups.flatMap(g => g.rows.map(r => r.file)).filter(Boolean))], packed = {};
+    let n = 0;
+    for (const name of names) { packed[name] = await load(name).catch(() => null); dlBtn.textContent = `Packing ${++n}/${names.length}`; }
+    const tag = '<script type="application/json" id="files">' + JSON.stringify(packed).replace(/</g, "\\u003c") + "<" + "/script>";
+    const open = '<script type="application/json" id="payload">';
+    const html = EMBED ? PRISTINE.replace(/<script type="application\/json" id="files">[\s\S]*?<\/script>/, () => tag) : PRISTINE.replace(open, () => tag + "\n" + open);
+    const stamp = String(D.stamp).replace(/[^0-9]+/g, "-").replace(/^-|-$/g, "");
+    const filename = `lidar-bedlam-scoreboard-${stamp}.html`, blob = new Blob([html], {type: "text/html"});
+    const dl = await within(DL, 3000);
+    if (dl) {
+      try { await dl.save({filename, data: blob}); dlBtn.textContent = "Saved"; }
+      catch (e) { dlBtn.textContent = e && e.code === "declined" ? "Download HTML" : "Download unavailable here"; }
+    } else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000); dlBtn.textContent = "Download HTML";
+    }
+  } catch (e) { dlBtn.textContent = "Download failed"; }
+  finally { dlBtn.disabled = false; setTimeout(() => { if (!dlBtn.disabled) dlBtn.textContent = "Download HTML"; }, 4000); }
+}
+dlBtn.onclick = download;
 render();
 }
 """
