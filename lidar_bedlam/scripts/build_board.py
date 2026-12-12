@@ -395,6 +395,22 @@ def short_name(label: str, entry: str | None) -> str:
     return f"{head} {year.group(1)}" if year else head
 
 
+TREND_STEPS = 5  # evaluations looked back over for the trend mark
+
+
+def trends(curves: dict[str, Any] | None) -> dict[str, str]:
+    """Per table key, how the value moved over the last ``TREND_STEPS``
+    evaluations: ``u`` rose at 4-5 of them, ``s`` at 2-3, ``d`` at 0-1."""
+    out: dict[str, str] = {}
+    for k, pts in (curves or {}).get("eval", {}).items():
+        ys = [y for _, y in pts[-TREND_STEPS - 1 :]]
+        if len(ys) < TREND_STEPS + 1:
+            continue
+        rises = sum(b > a for a, b in zip(ys, ys[1:], strict=False))
+        out[k] = "u" if rises >= 4 else "s" if rises >= 2 else "d"
+    return out
+
+
 def board_data(
     root: Path,
     baselines: Path,
@@ -414,6 +430,7 @@ def board_data(
         for r in g["rows"]:
             if r["kind"] == "ours" and r["run"]:
                 r["mid"] = r["run"]
+                r["tr"] = trends(run_curves(root, r["run"]))
             elif r["label"] in static:
                 r["mid"] = r["label"]
             else:
@@ -542,6 +559,7 @@ header.bar{position:sticky}
 .presets button[aria-pressed="true"],.radios button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .presets button:focus-visible,.pcopy button:focus-visible,.radios button:focus-visible,.panel input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mod{color:var(--y-ink)}
+sup.tr{font-size:.62em;color:var(--muted);margin-left:1px;line-height:0;font-weight:400}
 .cl{border:1px solid var(--rule);margin:0;padding:6px 8px 8px;display:grid;gap:6px}
 .cl legend{padding:0 4px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
 .radios,.boxes{display:flex;flex-wrap:wrap;gap:3px 10px;flex:1 1 220px}
@@ -647,6 +665,8 @@ function beats(rows, k, hi) { const ref = rows.filter(r => r.kind === "static" &
 function splitName(label) { label = label.replace(/^ours · /, ""); let head = label, rest = ""; const cut = Math.min(...[label.indexOf(" ("), label.indexOf(", ")].filter(i => i > 0)); if (Number.isFinite(cut)) { head = label.slice(0, cut); rest = label.slice(cut).replace(/^[ ,(]+/, "").replace(/\)$/, ""); } if (head.length > 28) { const j = head.lastIndexOf(" · "); if (j > 8) { rest = head.slice(j + 3) + (rest ? " · " + rest : ""); head = head.slice(0, j); } } return [head, rest]; }
 function splitTitle(t) { const i = t.indexOf(":"); if (i > 0) return [t.slice(0, i), t.slice(i + 1).trim()]; const j = t.indexOf(" ("); if (j > 0) return [t.slice(0, j), t.slice(j + 2).replace(/\)$/, "")]; return [t, ""]; }
 function tag(r) { if (r.kind !== "ours" || r.labels == null) return ""; return r.labels === "" ? '<span class="tag no">✗ kp</span>' : `<span class="tag yes">✓ ${esc(r.labels)}</span>`; }
+const TREND = {u: ["↗", "rose at 4–5 of the last 5 evaluations"], s: ["~", "rose at 2–3 of the last 5 evaluations"], d: ["↘", "rose at 0–1 of the last 5 evaluations"]};
+function trendMark(r, k) { const t = r.tr && TREND[r.tr[k]]; return t && finite(r.v[k]) ? `<sup class="tr" title="${t[1]}">${t[0]}</sup>` : ""; }
 function shortName(r) { return r.short || splitName(r.label)[0]; }
 function nameCell(r) { return `${tag(r)}${esc(shortName(r))}`; }
 
@@ -956,7 +976,7 @@ function renderControls() {
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide);
   document.getElementById("stamp").textContent = D.stamp;
-  document.getElementById("unit").textContent = D.metrics.map(m => `${m.label} ${m.higher ? "↑" : "↓"}`).join("   ") + "   ·   ↓ lower is better, ↑ higher is better · mm, transl in m";
+  document.getElementById("unit").textContent = D.metrics.map(m => `${m.label} ${m.higher ? "↑" : "↓"}`).join("   ") + "   ·   ↓ lower is better, ↑ higher is better · mm, transl in m   ·   trend over the last 5 evaluations: ↗ rising, ~ stable, ↘ falling";
   renderControls();
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
@@ -984,7 +1004,7 @@ function render() {
       const div = prev === "static" && r.kind === "ours" ? " divider" : ""; prev = r.kind;
       const id = gi + ":" + r.i, isOpen = open.includes(id);
       h += `<tr class="row ${r.kind}${div}${r.retrain ? " retrain" : ""}${isOpen ? " open" : ""}" data-id="${id}" tabindex="0" role="button" aria-expanded="${isOpen}"><td class="name">${nameCell(r)}</td>`;
-      cols.forEach(c => { const p = rk[c.k][i]; const cls = p != null ? ["g", "y", "r"][p] : (bl[c.k].has(i) ? "b" : ""); h += `<td class="${cls}">${fmt(c.k.slice(2), r.v[c.k])}</td>`; });
+      cols.forEach(c => { const p = rk[c.k][i]; const cls = p != null ? ["g", "y", "r"][p] : (bl[c.k].has(i) ? "b" : ""); h += `<td class="${cls}">${fmt(c.k.slice(2), r.v[c.k])}${trendMark(r, c.k)}</td>`; });
       const ck = rowKey(r), cs = cmpSlot(ck);
       h += `<td class="swc"><input type="checkbox" role="switch" class="tog${cs >= 0 ? " " + SL[cs] : ""}" data-key="${esc(ck)}"${cs >= 0 ? " checked" : ""} aria-label="compare ${esc(shortName(r))}"></td></tr>`;
       if (isOpen) { h += `<tr class="xp"><td colspan="${cols.length + 2}"><div class="xbox" data-x="${id}"></div></td></tr>`; fills.push([id, r]); }
