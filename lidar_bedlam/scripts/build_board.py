@@ -537,6 +537,8 @@ td.name small{font-size:12px}
 #unit .lk,#trendKey .lk{color:var(--muted)}#unit .ml,#trendKey .ml{color:var(--ink);white-space:pre-wrap}
 .legend.gk{padding:0 12px 6px}
 details.grp{overflow:clip;scroll-margin-top:var(--hdr,80px)}
+.xbox>.pane{min-width:0;display:grid;gap:6px}
+.xbox>.pane[hidden]{display:none}
 kbd.gkey{font:inherit;font-size:11px;color:var(--muted);border:1px solid var(--rule);padding:0 4px;margin-right:2px;text-transform:lowercase}
 .drawhere{border:1px solid var(--rule);background:var(--ground);color:var(--ink);font:inherit;padding:2px 8px;cursor:pointer}
 details.grp>summary{position:sticky;top:var(--hdr,80px);z-index:4}
