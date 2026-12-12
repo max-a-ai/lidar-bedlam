@@ -394,7 +394,7 @@ def page(data: dict[str, Any]) -> str:
     <h1>LiDAR-BEDLAM</h1>
     <div class="acts">
       <button type="button" id="theme" aria-label="switch light or dark mode"></button>
-      <button type="button" id="dl">Download HTML</button>
+      <button type="button" id="dl" aria-label="download as one HTML file" title="download as one HTML file">⤓</button>
     </div>
   </div>
   <div class="tabs" role="tablist" aria-label="view">
@@ -419,6 +419,7 @@ def page(data: dict[str, Any]) -> str:
   <div class="ctl" id="ctl-qual">
     <label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label>
     <label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label>
+    <label><input type="checkbox" id="cone"><i class="sw" style="background:var(--muted)"></i>camera cone and rays</label>
     <span class="hint">at most three rows open; a fourth closes the oldest</span>
   </div>
   <div class="queue" id="queue"></div>
@@ -448,7 +449,7 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .r1 h1{font-size:1.35rem;text-align:center;margin:0}
 .when{font-size:.72rem;letter-spacing:.06em;color:var(--muted);font-family:"IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acts{display:flex;gap:6px;justify-content:flex-end}
-.acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:5px 10px;font:inherit;font-size:.76rem;font-weight:500;cursor:pointer;min-height:32px;white-space:nowrap}
+.acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:0;font:inherit;font-size:1.05rem;line-height:1;cursor:pointer;width:36px;height:36px;display:grid;place-items:center;white-space:nowrap}
 .acts button:disabled{opacity:.6;cursor:progress}
 .acts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
@@ -457,7 +458,7 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--ground)}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .controls{display:grid;gap:8px;padding:10px 0 4px;border-bottom:1px solid var(--rule)}
-@media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{padding:5px 7px}}
+@media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{width:34px;height:34px}}
 .ctl{display:none;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:.76rem;color:var(--muted)}
 body.t-quant #ctl-quant,body.t-qual #ctl-qual{display:flex}
 .ctl label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
@@ -498,7 +499,7 @@ const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
 const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: null, queueOpen: false,
-  openQ: [], openL: [], on: {}, terms: {}, x: "step", gt: true, lidar: true};
+  openQ: [], openL: [], on: {}, terms: {}, x: "step", gt: true, lidar: true, cone: true};
 try { Object.assign(state, JSON.parse(localStorage.getItem("board") || "{}")); } catch (e) {}
 const fromHash = () => { const h = location.hash.slice(1); const t = Object.keys(TABS).find(k => TABS[k] === h); if (t) state.tab = t; };
 fromHash();
@@ -622,6 +623,25 @@ function imageFig(s, d, label) {
   return [tr, base({images: [{source: s.image, xref: "x", yref: "y", x: 0, y: 0, sizex: 256, sizey: 256, xanchor: "left", yanchor: "top", layer: "below", sizing: "stretch"}],
     xaxis: {range: [0, 256], visible: false, constrain: "domain"}, yaxis: {range: [256, 0], visible: false, scaleanchor: "x"}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
+// the camera sits at the origin of this frame (x right, y down, z forward):
+// the crop's viewing cone, and a ray to the label's centre and to the
+// predicted mesh's centre; the angle between the rays is the sideways
+// error, the gap along them the depth error
+function cone(s, d) {
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const pc = d ? (p => [mean(p.x), mean(p.y), mean(p.z)])(xyz(d.verts, s.centre)) : null;
+  const far = 1.15 * Math.max(s.centre[2], pc ? pc[2] : 0, 1), K = s.K;
+  const ray = (u, v) => [(u - K[0][2]) / K[0][0] * far, (v - K[1][2]) / K[1][1] * far, far];
+  const c = [ray(0, 0), ray(256, 0), ray(256, 256), ray(0, 256)], x = [], y = [], z = [];
+  const seg = (p, q) => { x.push(p[0], q[0], null); y.push(p[1], q[1], null); z.push(p[2], q[2], null); };
+  c.forEach((p, i) => { seg([0, 0, 0], p); seg(p, c[(i + 1) % 4]); });
+  const out = [{type: "scatter3d", mode: "lines", x, y, z, name: "camera cone (crop)", line: {color: css("--muted"), width: 2}, hoverinfo: "name"},
+    {type: "scatter3d", mode: "markers", x: [0], y: [0], z: [0], name: "camera", marker: {size: 5, color: css("--ink"), symbol: "square"}, hoverinfo: "name"}];
+  const toward = (p, name, color, dash) => { const k = far / p[2]; out.push({type: "scatter3d", mode: "lines", x: [0, p[0] * k], y: [0, p[1] * k], z: [0, far], name, line: {color, width: 3, dash}, hoverinfo: "name"}); };
+  toward(s.centre, `ray to the label centre (${s.centre[2].toFixed(1)} m)`, css("--gtc"), "dash");
+  if (pc) toward(pc, `ray to the predicted mesh centre (${pc[2].toFixed(1)} m)`, css("--s1"), "solid");
+  return out;
+}
 function sceneFig(s, d, label) {
   const tr = [];
   if (d) { const p = xyz(d.verts, s.centre); tr.push({type: "mesh3d", x: p.x, y: p.y, z: p.z, i: FI, j: FJ, k: FK, name: label, color: css("--s1"), opacity: 0.55, hoverinfo: "name", lighting: {ambient: 0.55, diffuse: 0.7, specular: 0.05, roughness: 0.9}}); }
@@ -630,6 +650,7 @@ function sceneFig(s, d, label) {
     const j = xyz(s.gt_joints, s.centre); tr.push({type: "scatter3d", mode: "markers", x: j.x, y: j.y, z: j.z, name: "ground truth joints", marker: {size: 3.5, color: css("--gtc"), symbol: "diamond"}, hoverinfo: "name"});
   }
   if (state.lidar && s.points) { const p = xyz(s.points, s.centre); tr.push({type: "scatter3d", mode: "markers", x: p.x, y: p.y, z: p.z, name: `LiDAR returns fed to the model (${s.n_points})`, marker: {size: 1.8, color: css("--lidar"), opacity: 0.9}, hoverinfo: "name"}); }
+  if (state.cone) tr.push(...cone(s, d));
   const a = t => ({title: {text: t, font: {size: 9}}, color: css("--muted"), gridcolor: css("--rule"), zerolinecolor: css("--rule"), backgroundcolor: css("--panel"), showbackground: true, tickfont: {size: 8}, nticks: 4});
   return [tr, base({scene: {aspectmode: "data", xaxis: a("x right"), yaxis: a("y down"), zaxis: a("z forward"), camera: {up: {x: 0, y: -1, z: 0}, eye: {x: 0.6, y: -0.85, z: -2.9}}}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
@@ -691,7 +712,7 @@ function renderControls() {
 }
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide); document.getElementById("wide").checked = wide;
-  document.getElementById("stamp").textContent = "created " + D.stamp;
+  document.getElementById("stamp").textContent = D.stamp;
   document.getElementById("unit").textContent = wide ? "mm unless stated; transl in m; mAP higher is better" : unit(state.metric);
   renderControls();
   const seg = document.getElementById("metric"); seg.innerHTML = "";
@@ -737,7 +758,7 @@ function render() {
 
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); history.replaceState(null, "", "#" + TABS[state.tab]); render(); });
 window.addEventListener("hashchange", () => { fromHash(); render(); });
-for (const id of ["hideRetrain", "hideStatic", "gt", "lidar"]) { const el = document.getElementById(id); el.checked = state[id]; el.onchange = () => { state[id] = el.checked; save(); render(); }; }
+for (const id of ["hideRetrain", "hideStatic", "gt", "lidar", "cone"]) { const el = document.getElementById(id); el.checked = state[id]; el.onchange = () => { state[id] = el.checked; save(); render(); }; }
 document.getElementById("wide").onchange = e => { state.wide = e.target.checked; save(); render(); };
 let lastAuto = window.innerWidth >= AUTO_WIDE_PX;
 window.addEventListener("resize", () => { const now = window.innerWidth >= AUTO_WIDE_PX; if (now !== lastAuto) { lastAuto = now; if (state.wide === null) render(); } });
@@ -747,7 +768,7 @@ themeWatch.observe(document.documentElement, {attributes: true, attributeFilter:
 // light / dark: follows the viewer until switched, then remembered
 const themeBtn = document.getElementById("theme");
 function effectiveDark() { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
-function labelTheme() { const dark = effectiveDark(); themeBtn.textContent = dark ? "☀ Light" : "☾ Dark"; themeBtn.setAttribute("aria-pressed", dark); }
+function labelTheme() { const dark = effectiveDark(); themeBtn.textContent = dark ? "☀" : "☾"; themeBtn.title = dark ? "light mode" : "dark mode"; themeBtn.setAttribute("aria-pressed", dark); }
 try { const t = localStorage.getItem("board-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
 themeBtn.onclick = () => { const t = effectiveDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("board-theme", t); } catch (e) {} labelTheme(); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", labelTheme);
@@ -763,7 +784,7 @@ async function download() {
   try {
     const names = ["shared.json", ...new Set(D.groups.flatMap(g => g.rows.map(r => r.file)).filter(Boolean))], packed = {};
     let n = 0;
-    for (const name of names) { packed[name] = await load(name).catch(() => null); dlBtn.textContent = `Packing ${++n}/${names.length}`; }
+    for (const name of names) { packed[name] = await load(name).catch(() => null); dlBtn.textContent = Math.round(100 * ++n / names.length) + "%"; }
     const tag = '<script type="application/json" id="files">' + JSON.stringify(packed).replace(/</g, "\\u003c") + "<" + "/script>";
     const open = '<script type="application/json" id="payload">';
     const html = EMBED ? PRISTINE.replace(/<script type="application\/json" id="files">[\s\S]*?<\/script>/, () => tag) : PRISTINE.replace(open, () => tag + "\n" + open);
@@ -771,14 +792,14 @@ async function download() {
     const filename = `lidar-bedlam-scoreboard-${stamp}.html`, blob = new Blob([html], {type: "text/html"});
     const dl = await within(DL, 3000);
     if (dl) {
-      try { await dl.save({filename, data: blob}); dlBtn.textContent = "Saved"; }
-      catch (e) { dlBtn.textContent = e && e.code === "declined" ? "Download HTML" : "Download unavailable here"; }
+      try { await dl.save({filename, data: blob}); dlBtn.textContent = "✓"; }
+      catch (e) { dlBtn.textContent = e && e.code === "declined" ? "⤓" : "✕"; dlBtn.title = e && e.code !== "declined" ? "download unavailable in this view" : dlBtn.title; }
     } else {
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000); dlBtn.textContent = "Download HTML";
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000); dlBtn.textContent = "⤓";
     }
-  } catch (e) { dlBtn.textContent = "Download failed"; }
-  finally { dlBtn.disabled = false; setTimeout(() => { if (!dlBtn.disabled) dlBtn.textContent = "Download HTML"; }, 4000); }
+  } catch (e) { dlBtn.textContent = "✕"; dlBtn.title = "download failed"; }
+  finally { dlBtn.disabled = false; setTimeout(() => { if (!dlBtn.disabled) dlBtn.textContent = "⤓"; }, 4000); }
 }
 dlBtn.onclick = download;
 render();
