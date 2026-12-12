@@ -552,11 +552,13 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .acts button:disabled{opacity:.6;cursor:progress}
 .acts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:grid;grid-template-columns:1fr 1fr}
-.tabs button{border:0;background:var(--chip);color:var(--muted);padding:4px 8px 3px;font:inherit;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;min-height:30px;filter:blur(.7px);opacity:.55;transition:filter .12s,opacity .12s}
-.tabs button:hover{filter:none;opacity:.85}
-.tabs button[aria-selected="false"]{box-shadow:inset 0 1px 0 var(--rule)}
-.tabs button+button{border-left:1px solid var(--rule)}
-.tabs button[aria-selected="true"]{color:var(--ink);background:var(--panel);filter:none;opacity:1}
+.tabs button{border:0;background:var(--chip);color:var(--muted);padding:4px 8px 3px;font:inherit;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;min-height:30px;color:transparent;text-shadow:0 0 1.4px var(--muted)}
+.tabs button:hover{color:var(--muted);text-shadow:none}
+/* one fine outline around the title and the active tab: open between them, closed over the inactive tab */
+.r1{box-shadow:inset 1px 0 0 var(--ink),inset -1px 0 0 var(--ink),inset 0 1px 0 var(--ink)}
+.tabs button[aria-selected="false"]{box-shadow:inset 0 1px 0 var(--ink)}
+.tabs button[aria-selected="true"]{box-shadow:inset 1px 0 0 var(--ink),inset -1px 0 0 var(--ink),inset 0 -1px 0 var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);background:var(--panel);text-shadow:none}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .r1{position:relative}
 header.bar{position:sticky}
