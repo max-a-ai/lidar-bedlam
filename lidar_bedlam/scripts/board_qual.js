@@ -12,8 +12,22 @@ const fmt = (k, v) => finite(v) ? v.toFixed(M[k] && M[k].digits != null ? M[k].d
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const PLOT_H = 230;  // image and 3D view: the same height on every card
 const CONFIG = {responsive: true, displaylogo: false, modeBarButtonsToRemove: ["toImage", "select2d", "lasso2d"]}, FLAT = {...CONFIG, displayModeBar: false};
-const base = extra => Object.assign({paper_bgcolor: css("--panel"), plot_bgcolor: css("--panel"), font: {family: "IBM Plex Mono, monospace", size: 10, color: css("--ink")}, showlegend: false, height: PLOT_H}, extra);
+const base = extra => Object.assign({paper_bgcolor: css("--panel"), plot_bgcolor: css("--panel"), font: {family: "IBM Plex Mono, monospace", size: 10, color: css("--ink")}, showlegend: false, height: PLOT_H, uirevision: "keep"}, extra);
 const state = {gt: true, lidar: true, cone: true, on: {}};
+const HOME = {up: {x: 0, y: -1, z: 0}, eye: {x: 0.6, y: -0.85, z: -2.9}};
+// touch screens: no Plotly toolbar (switching its tools lost the view); one finger rotates, buttons zoom
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+const SCENE_CONFIG = TOUCH ? {responsive: true, displayModeBar: false, scrollZoom: false} : null;
+function zoomScene(el, f) {
+  const cam = (el._fullLayout && el._fullLayout.scene && el._fullLayout.scene.camera) || HOME, e = cam.eye, c = cam.center || {x: 0, y: 0, z: 0};
+  Plotly.relayout(el, {"scene.camera": {up: cam.up, center: c, eye: {x: c.x + (e.x - c.x) * f, y: c.y + (e.y - c.y) * f, z: c.z + (e.z - c.z) * f}}});
+}
+function sceneButtons(el) {
+  const box = document.createElement("div"); box.className = "zbtn";
+  box.innerHTML = '<button type="button" data-f="0.8" aria-label="zoom in">+</button><button type="button" data-f="1.25" aria-label="zoom out">−</button><button type="button" data-f="0" aria-label="reset view">⟲</button>';
+  box.querySelectorAll("button").forEach(b => { b.onclick = e => { e.stopPropagation(); const f = +b.dataset.f; f ? zoomScene(el, f) : Plotly.relayout(el, {"scene.camera": HOME}); }; });
+  el.appendChild(box);
+}
 const dec16 = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Int16Array(u.buffer); };
 let FI = null, FJ, FK;
 function faces(b64) { if (FI) return; const f = dec16(b64); FI = []; FJ = []; FK = []; for (let i = 0; i < f.length; i += 3) { FI.push(f[i]); FJ.push(f[i + 1]); FK.push(f[i + 2]); } }
@@ -62,7 +76,7 @@ function sceneFig(s, list) {
   if (state.lidar && s.points) { const p = xyz(s.points, s.centre); tr.push({type: "scatter3d", mode: "markers", x: p.x, y: p.y, z: p.z, name: `LiDAR returns fed to the model (${s.n_points})`, marker: {size: 1.8, color: css("--lidar"), opacity: 0.9}, hoverinfo: "name"}); }
   if (state.cone) tr.push(...cone(s, list));
   const a = t => ({title: {text: t, font: {size: 9}}, color: css("--muted"), gridcolor: css("--rule"), zerolinecolor: css("--rule"), backgroundcolor: css("--panel"), showbackground: true, tickfont: {size: 8}, nticks: 4});
-  return [tr, base({scene: {aspectmode: "data", xaxis: a("x right"), yaxis: a("y down"), zaxis: a("z forward"), camera: {up: {x: 0, y: -1, z: 0}, eye: {x: 0.6, y: -0.85, z: -2.9}}}, margin: {l: 0, r: 0, t: 0, b: 0}})];
+  return [tr, base({scene: {aspectmode: "data", xaxis: a("x right"), yaxis: a("y down"), zaxis: a("z forward"), camera: HOME, dragmode: "turntable", uirevision: "keep"}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
 function recTable(list) {
   const ks = REC.filter(k => state.on[k] !== false), named = list.length > 1;
@@ -86,7 +100,7 @@ function midBar(wrap, cards) {
   };
   const layout = () => {
     const gap = cards.querySelector(".qgap"); if (!gap) return;
-    bar.style.top = (gap.offsetTop + gap.offsetHeight / 2 - 7) + "px";
+    bar.style.top = (gap.offsetTop + gap.offsetHeight / 2 - 9) + "px";
     const ratio = cards.clientWidth / Math.max(cards.scrollWidth, 1);
     bar.hidden = ratio >= 0.999;
     thumb.style.width = Math.max(28, ratio * bar.clientWidth) + "px";
@@ -94,15 +108,16 @@ function midBar(wrap, cards) {
   };
   cards.addEventListener("scroll", sync, {passive: true});
   let drag = null;
-  thumb.addEventListener("pointerdown", e => { e.stopPropagation(); drag = {x: e.clientX, left: cards.scrollLeft}; thumb.setPointerCapture(e.pointerId); });
+  const free = on => { cards.style.scrollSnapType = on ? "none" : ""; };
+  thumb.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); free(true); drag = {x: e.clientX, left: cards.scrollLeft}; thumb.setPointerCapture(e.pointerId); });
   thumb.addEventListener("pointermove", e => {
     if (!drag) return;
     const room = bar.clientWidth - thumb.offsetWidth, span = cards.scrollWidth - cards.clientWidth;
     cards.scrollLeft = drag.left + (e.clientX - drag.x) * span / Math.max(room, 1);
   });
-  thumb.addEventListener("pointerup", () => { drag = null; });
-  thumb.addEventListener("pointercancel", () => { drag = null; });
-  bar.addEventListener("pointerdown", e => { if (e.target !== bar) return; const r = bar.getBoundingClientRect(); cards.scrollLeft = (e.clientX - r.left) / r.width * cards.scrollWidth - cards.clientWidth / 2; });
+  thumb.addEventListener("pointerup", () => { drag = null; free(false); });
+  thumb.addEventListener("pointercancel", () => { drag = null; free(false); });
+  bar.addEventListener("pointerdown", e => { if (e.target !== bar) return; const r = bar.getBoundingClientRect(); cards.scrollTo({left: (e.clientX - r.left) / r.width * cards.scrollWidth - cards.clientWidth / 2, behavior: "smooth"}); });
   bar.addEventListener("keydown", e => {
     const step = cards.clientWidth * 0.8;
     if (e.key === "ArrowRight") { cards.scrollLeft += step; e.preventDefault(); }
@@ -133,7 +148,7 @@ window.BOARD_QUAL = {draw(host, ser, sh, ov) {
   const cards = host.querySelector(".cards"), els = cards.querySelectorAll(".card");
   all.forEach(({s, list}, i) => {
     const [ti, li] = imageFig(s, list), [ts, ls] = sceneFig(s, list);
-    Plotly.react(els[i].querySelector(".img"), ti, li, FLAT); Plotly.react(els[i].querySelector(".sc"), ts, ls, CONFIG);
+    const sc = els[i].querySelector(".sc"); Plotly.react(els[i].querySelector(".img"), ti, li, TOUCH ? {...FLAT, staticPlot: true} : FLAT); Plotly.react(sc, ts, ls, SCENE_CONFIG || CONFIG); sceneButtons(sc);
   });
   midBar(host.querySelector(".qwrap"), cards);
 }};
@@ -146,9 +161,11 @@ st.textContent = `
 .card{grid-row:1 / span 6;display:grid;grid-template-rows:subgrid;row-gap:0;background:var(--panel);border:1px solid var(--rule);padding:6px;min-width:0;scroll-snap-align:start}
 .card h3{margin:0 0 2px;font-size:11px;font-weight:400;overflow-wrap:anywhere}
 .card .meta{font-size:11px;color:var(--muted);margin-bottom:4px}.card .warn{color:var(--down)}
-.card .plot{border:0;min-height:0;overflow:hidden}.card table{margin-top:4px}td.best{font-weight:600}
-.qbar{position:absolute;left:0;right:0;height:14px;background:var(--chip);border:1px solid var(--rule);cursor:pointer;touch-action:none;z-index:2}
-.qthumb{position:absolute;top:1px;left:0;height:10px;background:var(--muted);cursor:grab;touch-action:none}
+.card .plot{border:0;min-height:0;overflow:hidden;position:relative}
+.zbtn{position:absolute;top:4px;right:4px;display:flex;gap:4px;z-index:3}
+.zbtn button{width:32px;height:32px;border:1px solid var(--rule);background:var(--ground);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;padding:0}.card table{margin-top:4px}td.best{font-weight:600}
+.qbar{position:absolute;left:0;right:0;height:18px;background:var(--chip);border:1px solid var(--rule);cursor:pointer;touch-action:none;z-index:2}
+.qthumb{position:absolute;top:1px;left:0;height:14px;background:var(--muted);cursor:grab;touch-action:none}
 .qbar:focus-visible{outline:2px solid var(--accent);outline-offset:1px}`;
 document.head.appendChild(st);
 })();
