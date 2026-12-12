@@ -457,7 +457,7 @@ def page(data: dict[str, Any]) -> str:
     </div>
   </div>
   <div class="panel" id="settings" hidden>
-    <div class="pset"><span class="lab">preset</span><div class="presets" id="presets"></div><span class="mod" id="mod"></span></div>
+    <div class="pset"><span class="lab">preset <span class="mod" id="mod"></span></span><div class="presets" id="presets"></div></div>
     <div class="pall"><button type="button" id="allOn">all on</button><button type="button" id="allOff">all off</button></div>
     <fieldset class="cl"><legend>table values</legend>
       <div class="prow"><span class="lab">layout</span><span class="radios" id="layout"></span></div>
@@ -533,11 +533,13 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .r1{position:relative}
 header.bar{position:sticky}
-.panel{position:absolute;right:8px;top:48px;z-index:20;width:min(460px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
+.panel{position:absolute;right:8px;top:48px;z-index:20;width:min(500px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
 .panel[hidden]{display:none}
 .panel .lab{color:var(--muted);min-width:9em;display:inline-block}
-.pset,.prow{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
-.presets{display:flex;flex-wrap:wrap;gap:4px}
+.pset{display:grid;gap:4px}
+.prow{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
+.presets{display:grid;grid-template-columns:repeat(5,auto);gap:4px}
+.presets button{white-space:nowrap;padding:3px 4px}
 .presets button,.pall button,.pcopy button,.radios button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
 .presets button[aria-pressed="true"],.radios button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .presets button:focus-visible,.pall button:focus-visible,.pcopy button:focus-visible,.radios button:focus-visible,.panel input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -624,11 +626,11 @@ body .card table.mt th{font-size:.56rem;border-top:0}
 SCRIPT = r"""
 {
 const D = JSON.parse(document.getElementById("payload").textContent);
-const AUTO_WIDE_PX = 800, MAX_QUAL = 2;
+const MAX_QUAL = 2, COMPACT = 1;
 const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
-const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: null, queueOpen: false,
+const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: true, queueOpen: false,
   openQ: [], openL: [], on: {}, terms: {}, cols: {}, x: "step", gt: true, lidar: true, cone: true, preset: null};
 try { Object.assign(state, JSON.parse(localStorage.getItem("board") || "{}")); } catch (e) {}
 const fromHash = () => { const h = location.hash.slice(1); const t = Object.keys(TABS).find(k => TABS[k] === h); if (t) state.tab = t; };
@@ -640,7 +642,7 @@ function save() { try { localStorage.setItem("board", JSON.stringify(state)); } 
 const esc = t => String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const finite = v => v != null && Number.isFinite(v);
-function isWide() { return state.wide === null ? window.innerWidth >= AUTO_WIDE_PX : state.wide; }
+function isWide() { return state.wide !== false; }
 function fmt(key, v) { if (!finite(v)) return "–"; if (key === "transl_err_m") return v.toFixed(3); if (key === "map") return v.toFixed(2); return v.toFixed(1); }
 function unit(key) { return key === "transl_err_m" ? "metres, lower is better" : key === "map" ? "3D box mAP, higher is better" : "mm, lower is better"; }
 function ranks(rows, k, hi) { const valid = rows.map((r, i) => [i, r.v[k]]).filter(([i, v]) => finite(v) && !rows[i].retrain); valid.sort((a, b) => hi ? b[1] - a[1] : a[1] - b[1]); const out = {}; valid.slice(0, 3).forEach(([i], p) => out[i] = p); return out; }
@@ -905,22 +907,23 @@ function queueHtml() {
     if (np) h += `<div><span>${np} queued, waiting for nodes</span></div>`; h += "</div>"; }
   return h;
 }
-// ---------- settings: five presets, ad-hoc changes on top, copy for the agent
+// ---------- settings: five presets, every control applies live; copy only hands a new preset to the agent
+// 1 All and 2 Compact are fixed; Compact takes over by itself when the table no longer fits the window
 const ALLM = D.metrics.map(m => m.key);
 const PRESETS = [
-  {name: "Overview", metric: "mpjpe", layout: "auto", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "transl_err_m", "map"], terms: ["loss"], samples: {gt: true, lidar: true, cone: true}},
-  {name: "Pose", metric: "mpjpe", layout: "auto", cols: ["mpjpe", "pa_mpjpe", "pve"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "pa_mpjpe", "pve"], terms: ["loss", "joints3d", "body_pose", "global_orient", "betas", "kp2d"], samples: {gt: true, lidar: false, cone: false}},
-  {name: "Placement", metric: "transl_err_m", layout: "auto", cols: ["abs_mpjpe", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["abs_mpjpe", "transl_err_m"], terms: ["loss", "transl", "box3d"], samples: {gt: true, lidar: true, cone: true}},
-  {name: "Detection", metric: "map", layout: "auto", cols: ["map", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["map"], terms: ["loss", "box3d", "box_conf"], samples: {gt: true, lidar: true, cone: true}},
-  {name: "Everything", metric: "mpjpe", layout: "auto", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ALLM, terms: D.terms, samples: {gt: true, lidar: true, cone: true}},
+  {name: "All", metric: "mpjpe", layout: "full", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ALLM, terms: D.terms, samples: {gt: true, lidar: true, cone: true}},
+  {name: "Compact", metric: "mpjpe", layout: "narrow", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "transl_err_m", "map"], terms: ["loss"], samples: {gt: true, lidar: true, cone: true}},
+  {name: "Pose", metric: "mpjpe", layout: "full", cols: ["mpjpe", "pa_mpjpe", "pve"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "pa_mpjpe", "pve"], terms: ["loss", "joints3d", "body_pose", "global_orient", "betas", "kp2d"], samples: {gt: true, lidar: false, cone: false}},
+  {name: "Placement", metric: "transl_err_m", layout: "full", cols: ["abs_mpjpe", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["abs_mpjpe", "transl_err_m"], terms: ["loss", "transl", "box3d"], samples: {gt: true, lidar: true, cone: true}},
+  {name: "Detection", metric: "map", layout: "full", cols: ["map", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["map"], terms: ["loss", "box3d", "box_conf"], samples: {gt: true, lidar: true, cone: true}},
 ];
-const LAYOUT = {auto: null, narrow: false, full: true};
+const LAYOUT = {narrow: false, full: true};
 function snap(P) {
   return {metric: P.metric, layout: P.layout, cols: ALLM.filter(k => P.cols.includes(k)), rows: {hideStatic: !!P.rows.hideStatic, hideRetrain: !!P.rows.hideRetrain},
     x: P.x, eval: ALLM.filter(k => P.eval.includes(k)), terms: D.terms.filter(n => P.terms.includes(n)), samples: {gt: !!P.samples.gt, lidar: !!P.samples.lidar, cone: !!P.samples.cone}};
 }
 function current() {
-  return snap({metric: state.metric, layout: state.wide === null ? "auto" : state.wide ? "full" : "narrow", cols: ALLM.filter(k => state.cols[k]),
+  return snap({metric: state.metric, layout: state.wide === false ? "narrow" : "full", cols: ALLM.filter(k => state.cols[k]),
     rows: {hideStatic: state.hideStatic, hideRetrain: state.hideRetrain}, x: state.x, eval: ALLM.filter(k => state.on[k]),
     terms: D.terms.filter(n => state.terms[n] !== false), samples: {gt: state.gt, lidar: state.lidar, cone: state.cone}});
 }
@@ -934,7 +937,7 @@ function setAll(on) {
   ALLM.forEach(k => { state.cols[k] = on; state.on[k] = on; }); D.terms.forEach(n => { state.terms[n] = on; });
   state.gt = state.lidar = state.cone = on; state.hideStatic = state.hideRetrain = false;
 }
-if (state.preset == null || !PRESETS[state.preset]) { state.preset = 0; apply(PRESETS[0]); }
+if (state.v !== 2 || !PRESETS[state.preset]) { state.v = 2; state.preset = 0; state.back = null; apply(PRESETS[0]); }
 ALLM.forEach(k => { if (typeof state.cols[k] !== "boolean") state.cols[k] = true; });
 const radios = (id, opts, val, set) => { const el = document.getElementById(id);
   el.innerHTML = opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === val}">${esc(l)}</button>`).join("");
@@ -947,10 +950,10 @@ function renderControls() {
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
   const pr = document.getElementById("presets");
   pr.innerHTML = PRESETS.map((P, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.preset}">${i + 1} ${esc(P.name)}</button>`).join("");
-  pr.querySelectorAll("button").forEach(b => b.onclick = () => { state.preset = +b.dataset.i; apply(PRESETS[state.preset]); save(); render(); });
+  pr.querySelectorAll("button").forEach(b => b.onclick = () => { state.preset = +b.dataset.i; state.back = null; apply(PRESETS[state.preset]); save(); render(); });
   const modified = JSON.stringify(current()) !== JSON.stringify(snap(PRESETS[state.preset]));
-  document.getElementById("mod").textContent = modified ? "changed" : "";
-  radios("layout", [["auto", "auto (full from 800 px)"], ["narrow", "narrow"], ["full", "full width"]], current().layout, v => { state.wide = LAYOUT[v]; });
+  document.getElementById("mod").textContent = state.back ? "· compact: window too narrow" : modified ? "· changed" : "";
+  radios("layout", [["narrow", "narrow: one metric"], ["full", "full width"]], current().layout, v => { state.wide = LAYOUT[v]; state.back = null; });
   radios("metric", D.metrics.map(m => [m.key, m.label]), state.metric, v => { state.metric = v; });
   boxes("cols", D.metrics.map(m => [m.key, m.label]), k => state.cols[k], (k, on) => { state.cols[k] = on; });
   radios("xaxis", [["step", "steps"], ["epoch", "epochs"]], state.x, v => { state.x = v; });
@@ -1018,14 +1021,20 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hid
 document.getElementById("allOn").onclick = () => { setAll(true); save(); render(); };
 document.getElementById("allOff").onclick = () => { setAll(false); save(); render(); };
 document.getElementById("copy").onclick = () => {
-  const text = "LiDAR-BEDLAM scoreboard settings: make this preset " + (state.preset + 1) + " (" + PRESETS[state.preset].name + ")\n"
+  const text = "LiDAR-BEDLAM scoreboard: turn these settings into a preset (presets 1 All and 2 Compact stay; say which of 3 to 5 it replaces and its name)\n"
     + JSON.stringify({base: PRESETS[state.preset].name, ...current()}, null, 1);
   const msg = document.getElementById("copied"), ta = document.getElementById("copyText");
   const fallback = () => { ta.value = text; ta.hidden = false; ta.focus(); ta.select(); msg.textContent = "copy from the box below"; };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { ta.hidden = true; msg.textContent = "copied: paste it to your agent"; }, fallback); else fallback();
 };
-let lastAuto = window.innerWidth >= AUTO_WIDE_PX;
-window.addEventListener("resize", () => { const now = window.innerWidth >= AUTO_WIDE_PX; if (now !== lastAuto) { lastAuto = now; if (state.wide === null) render(); } });
+// Compact steps in when a full-width table overflows, and the previous settings return once the window is wide enough again
+function overflow() { let need = 0; document.querySelectorAll("#groups .wrap").forEach(w => { need = Math.max(need, w.scrollWidth - w.clientWidth); }); return need; }
+function fit() {
+  if (!state.back && isWide()) { const need = overflow(); if (need > 1) { state.back = {preset: state.preset, set: current(), w: window.innerWidth + need}; state.preset = COMPACT; apply(PRESETS[COMPACT]); save(); render(); } }
+  else if (state.back && window.innerWidth >= state.back.w) { const b = state.back; state.back = null; state.preset = b.preset; apply(b.set); save(); render(); }
+}
+let fitTimer = 0;
+window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 120); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 const themeWatch = new MutationObserver(render);
 themeWatch.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
@@ -1066,7 +1075,7 @@ async function download() {
   finally { dlBtn.disabled = false; setTimeout(() => { if (!dlBtn.disabled) dlBtn.textContent = "⤓"; }, 4000); }
 }
 dlBtn.onclick = download;
-render();
+render(); fit();
 }
 """
 
