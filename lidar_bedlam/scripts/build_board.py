@@ -948,7 +948,7 @@ function showPane(box) {
   const t = state.tab, id = box.dataset.x, r = rowOf(id);
   let p = box.querySelector(`:scope > .pane[data-t="${t}"]`);
   const allowed = t === "quant" || state.open.slice(-MAX_QUAL).includes(id);
-  if (p && p.dataset.stub && allowed) { p.remove(); p = null; }
+  if (p && (p.dataset.stub ? allowed : !allowed)) { purge(p); p.remove(); p = null; }
   box.querySelectorAll(":scope > .pane").forEach(x => { x.hidden = x.dataset.t !== t; });
   if (p) { p.querySelectorAll(".js-plotly-plot").forEach(x => Plotly.Plots.resize(x)); return; }
   p = document.createElement("div"); p.className = "pane"; p.dataset.t = t; box.appendChild(p);
