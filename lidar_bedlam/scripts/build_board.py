@@ -536,6 +536,7 @@ td.name small{font-size:12px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px}
 #unit .lk,#trendKey .lk{color:var(--muted)}#unit .ml,#trendKey .ml{color:var(--ink);white-space:pre-wrap}
 .legend.gk{padding:0 12px 6px}
+details.grp{overflow:clip}
 details.grp>summary{position:sticky;top:var(--hdr,80px);z-index:4}
 details.grp .wrap{overflow-x:clip}
 body.scroll details.grp .wrap{overflow-x:auto}
