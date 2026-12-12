@@ -483,7 +483,8 @@ def page(data: dict[str, Any]) -> str:
 </header>
 <main>
 <div class="queue" id="queue"></div>
-<div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span><span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo</span><span><span class="tag no">✗ kp</span>keypoints only</span><span id="unit"></span></div>
+<div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span><span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo</span><span><span class="tag no">✗ kp</span>keypoints only</span></div>
+<div class="legend" id="unit"></div>
 <div id="groups"></div>
 <section class="cmp" id="cmp" aria-live="polite"></section>
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
@@ -876,7 +877,7 @@ function renderCompare() {
   h += ser.map(s => `<button type="button" class="cchip ${s.cls}" data-key="${esc(s.key)}" title="remove from the comparison"><i class="dot"></i>${esc(s.name)} ×</button>`).join("") + "</div>";
   const wide = isWide(), shown = D.metrics.filter(m => state.cols[m.key]), use = wide && shown.length ? shown : D.metrics;
   h += `<div class="wrap"><table class="cv"><thead><tr><th></th>${D.splits.map(sp => `<th class="split" colspan="${use.length}">${esc(sp.short)}</th>`).join("")}</tr>`
-    + `<tr><th>method</th>${D.splits.map(() => use.map(m => `<th>${esc(m.label)} <span class="arr" title="${m.higher ? "higher" : "lower"} is better">${m.higher ? "↑" : "↓"}</span></th>`).join("")).join("")}</tr></thead><tbody>`;
+    + `<tr><th>method</th>${D.splits.map(() => use.map(m => `<th>${esc(m.label)}</th>`).join("")).join("")}</tr></thead><tbody>`;
   const cols = D.splits.flatMap(sp => use.map(m => ({k: sp.tag + "_" + m.key, hi: m.higher, m: m.key})));
   const best = Object.fromEntries(cols.map(c => { const v = ser.map(s => s.r.v[c.k]).filter(finite); return [c.k, v.length > 1 ? (c.hi ? Math.max(...v) : Math.min(...v)) : null]; }));
   ser.forEach(s => { h += `<tr class="${s.cls}"><td class="name"><i class="dot"></i>${tag(s.r)}${esc(s.name)}</td>` + cols.map(c => { const v = s.r.v[c.k]; return `<td class="${finite(v) && v === best[c.k] ? "best" : ""}">${fmt(c.m, v)}</td>`; }).join("") + "</tr>"; });
@@ -960,7 +961,7 @@ function renderControls() {
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide);
   document.getElementById("stamp").textContent = D.stamp;
-  document.getElementById("unit").textContent = "↓ lower is better · ↑ higher is better · mm, transl in m";
+  document.getElementById("unit").textContent = D.metrics.map(m => `${m.label} ${m.higher ? "↑" : "↓"}`).join("   ") + "   ·   ↓ lower is better, ↑ higher is better · mm, transl in m";
   renderControls();
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
@@ -982,7 +983,7 @@ function render() {
     const [th, tsub] = splitTitle(g.title);
     let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p><div class="wrap"><table><thead>`;
     h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + '<th class="swh"></th></tr>';
-    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}" title="${c.hi ? "higher" : "lower"} is better; click to sort">${esc(c.label)} <span class="arr">${c.hi ? "↑" : "↓"}</span>${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
+    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
     let prev = null;
     rows.forEach((r, i) => {
       const div = prev === "static" && r.kind === "ours" ? " divider" : ""; prev = r.kind;
