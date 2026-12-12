@@ -171,15 +171,28 @@ SCHEDULE: list[tuple[str, str, str, str]] = [
 GROUPS: list[Group] = [
     Group(
         "Headline: our main trainings against the published pipelines",
-        "Final schedule (150k steps or early stop), evaluated on the full "
-        "sets. Recipes in the footnotes; every other run of ours is in the "
-        "ablation tables below.",
+        "Final schedule (150k steps or early stop) unless the row says 15k "
+        "or 40k, evaluated on the full sets. Recipes in the footnotes; every "
+        "other run of ours is in the ablation tables below. The last five "
+        "rows (2026-12-09) are the shape fix (Gaussian prior on the betas of "
+        "rows without a mesh label) and the pseudo-GT v3 candidates.",
         [
             ("ours · main v2", ["a-full-main-v2-001"]),
             ("ours · main v2 + pose prior", ["a-full-main-v2-prior-001"]),
             (MAIN, MAIN_RUN),
             ("ours · anchor · mix80 + pose prior", ["a-full-mix80-prior-001"]),
             ("ours · mix90 (pseudo-GT v2)", ["b-ratio-90-001"]),
+            ("ours · kp + shape prior 0.01 (15k)", ["m-boxhead-kp-shape-000"]),
+            (
+                "ours · kp + shape prior 0.1 (15k)",
+                ["m-boxhead-kp-shape10-000"],
+            ),
+            ("ours · main v3 (40k)", ["m-main-v3-40k-000"]),
+            ("ours · mix90 v3 (40k)", ["m-mix90-v3-40k-000"]),
+            (
+                "ours · main kp + shape prior 0.01 (40k)",
+                ["m-main-kp-shape-40k-000"],
+            ),
         ],
         pending=True,
     ),
