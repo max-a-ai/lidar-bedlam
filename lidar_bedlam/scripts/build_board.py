@@ -470,9 +470,9 @@ def page(data: dict[str, Any]) -> str:
     <time class="when" id="stamp"></time>
     <h1>LiDAR-BEDLAM</h1>
     <div class="acts">
-      <button type="button" id="gear" aria-label="settings" title="settings" aria-expanded="false" aria-controls="settings">⚙</button>
+      <button type="button" id="gear" aria-label="settings" title="settings [8]" aria-keyshortcuts="8" aria-expanded="false" aria-controls="settings">⚙</button>
       <button type="button" id="theme" aria-label="switch light or dark mode"></button>
-      <button type="button" id="dl" aria-label="download as one HTML file" title="download as one HTML file">⤓</button>
+      <button type="button" id="dl" aria-label="download as one HTML file" title="download as one HTML file [0]" aria-keyshortcuts="0">⤓</button>
     </div>
   </div>
   <div class="panel" id="settings" hidden>
@@ -494,8 +494,8 @@ def page(data: dict[str, Any]) -> str:
     <textarea id="copyText" readonly hidden aria-label="current settings"></textarea>
   </div>
   <div class="tabs" role="tablist" aria-label="view">
-    <button role="tab" id="tab-quant" data-tab="quant">Quantitative</button>
-    <button role="tab" id="tab-qual" data-tab="qual">Qualitative</button>
+    <button role="tab" id="tab-quant" data-tab="quant" title="table with quantitative results [1]" aria-keyshortcuts="1">Quantitative</button>
+    <button role="tab" id="tab-qual" data-tab="qual" title="table with qualitative results [2]" aria-keyshortcuts="2">Qualitative</button>
   </div>
 </header>
 <main>
@@ -536,7 +536,9 @@ td.name small{font-size:12px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px}
 #unit .lk,#trendKey .lk{color:var(--muted)}#unit .ml,#trendKey .ml{color:var(--ink);white-space:pre-wrap}
 .legend.gk{padding:0 12px 6px}
-details.grp{overflow:clip}
+details.grp{overflow:clip;scroll-margin-top:var(--hdr,80px)}
+kbd.gkey{font:inherit;font-size:11px;color:var(--muted);border:1px solid var(--rule);padding:0 4px;margin-right:2px;text-transform:lowercase}
+.drawhere{border:1px solid var(--rule);background:var(--ground);color:var(--ink);font:inherit;padding:2px 8px;cursor:pointer}
 details.grp>summary{position:sticky;top:var(--hdr,80px);z-index:4}
 details.grp .wrap{overflow-x:clip}
 body.scroll details.grp .wrap{overflow-x:auto}
@@ -655,17 +657,17 @@ body .card table.mt th{font-size:.56rem;border-top:0}
 SCRIPT = r"""
 {
 const D = JSON.parse(document.getElementById("payload").textContent);
-const MAX_QUAL = 2, COMPACT = 1;
+const MAX_QUAL = 2, COMPACT = 1, KEYS = "abcdefghijklmnopqrstuvwxyz".split("");
 const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
 const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: true, queueOpen: false,
-  openQ: [], openL: [], on: {}, terms: {}, cols: {}, x: "step", gt: true, lidar: true, cone: true, preset: null};
+  open: [], on: {}, terms: {}, cols: {}, x: "step", gt: true, lidar: true, cone: true, preset: null};
 try { Object.assign(state, JSON.parse(localStorage.getItem("board") || "{}")); } catch (e) {}
 const fromHash = () => { const h = location.hash.slice(1); const t = Object.keys(TABS).find(k => TABS[k] === h); if (t) state.tab = t; };
 fromHash();
 D.metrics.forEach(m => { if (typeof state.on[m.key] !== "boolean") state.on[m.key] = true; });
-if (!Array.isArray(state.openQ)) state.openQ = []; if (!Array.isArray(state.openL)) state.openL = [];
+if (!Array.isArray(state.open)) state.open = [...new Set([...(state.openQ || []), ...(state.openL || [])])]; delete state.openQ; delete state.openL;
 function save() { try { localStorage.setItem("board", JSON.stringify(state)); } catch (e) {} }
 
 const esc = t => String(t).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -924,11 +926,46 @@ function renderCompare() {
 }
 
 // ---------- table
-function openList() { return state.tab === "quant" ? state.openQ : state.openL; }
+// one list of open rows for both tabs; each open row keeps a pane per tab, drawn once and then only shown or hidden
+function openList() { return state.open; }
 function toggle(id) {
-  const L = openList(), i = L.indexOf(id);
-  if (i >= 0) L.splice(i, 1); else { L.push(id); if (state.tab === "qual") while (L.length > MAX_QUAL) L.shift(); }
+  const L = state.open, i = L.indexOf(id);
+  if (i >= 0) L.splice(i, 1); else L.push(id);
   save(); render();
+}
+const rowOf = id => { const [gi, ri] = id.split(":").map(Number); return D.groups[gi].rows[ri]; };
+// what a drawn pane depends on: when this changes the panes are drawn again
+function paneSig() { return JSON.stringify([isWide(), state.x, state.on, state.terms, state.gt, state.lidar, state.cone, effectiveDark()]); }
+const purge = el => el.querySelectorAll(".js-plotly-plot").forEach(p => Plotly.purge(p));
+// WebGL allows only so many 3D views: the qualitative pane is drawn for the most recently opened rows only
+function trimQual() {
+  const recent = state.open.slice(-MAX_QUAL);
+  document.querySelectorAll('#groups .xbox > .pane[data-t="qual"]').forEach(p => { if (!p.dataset.stub && !recent.includes(p.parentElement.dataset.x)) { purge(p); p.remove(); } });
+}
+function showPane(box) {
+  const t = state.tab, id = box.dataset.x, r = rowOf(id);
+  let p = box.querySelector(`:scope > .pane[data-t="${t}"]`);
+  const allowed = t === "quant" || state.open.slice(-MAX_QUAL).includes(id);
+  if (p && p.dataset.stub && allowed) { p.remove(); p = null; }
+  box.querySelectorAll(":scope > .pane").forEach(x => { x.hidden = x.dataset.t !== t; });
+  if (p) { p.querySelectorAll(".js-plotly-plot").forEach(x => Plotly.Plots.resize(x)); return; }
+  p = document.createElement("div"); p.className = "pane"; p.dataset.t = t; box.appendChild(p);
+  if (!allowed) {
+    p.dataset.stub = "1";
+    p.innerHTML = `<div class="fn">3D views are drawn for the ${MAX_QUAL} most recently opened rows only. <button type="button" class="drawhere">draw this row</button></div>`;
+    p.querySelector(".drawhere").onclick = e => { e.stopPropagation(); state.open = [...state.open.filter(x => x !== id), id]; save(); trimQual(); document.querySelectorAll("#groups .xbox").forEach(showPane); };
+    return;
+  }
+  if (t === "qual") trimQual();
+  (t === "quant" ? fillQuant : fillQual)(p, r);
+}
+function setTab(t) {
+  if (!TABS[t]) return;
+  state.tab = t; save(); history.replaceState(null, "", "#" + TABS[t]);
+  document.body.classList.toggle("t-quant", t === "quant"); document.body.classList.toggle("t-qual", t === "qual");
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  document.querySelectorAll("#groups .xbox").forEach(showPane);
+  renderCompare();
 }
 function queueHtml() {
   if (!D.queue_known) return "";
@@ -997,7 +1034,9 @@ function render() {
   renderControls();
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
-  host.querySelectorAll(".js-plotly-plot").forEach(p => Plotly.purge(p)); host.innerHTML = "";
+  const sig = paneSig(), keep = new Map();
+  host.querySelectorAll(".xbox").forEach(b => { if (state.open.includes(b.dataset.x) && b.dataset.sig === sig) { keep.set(b.dataset.x, b); b.remove(); } });
+  purge(host); host.innerHTML = "";
   const shown = D.metrics.filter(m => state.cols[m.key]), use = wide && shown.length ? shown : [M[state.metric]];
   const cols = D.splits.flatMap(s => use.map(m => ({k: s.tag + "_" + m.key, hi: m.higher, label: m.label})));
   const open = openList(), fills = [];
@@ -1009,11 +1048,11 @@ function render() {
     const sortKey = state.sort[gi], sc = cols.find(c => c.k === sortKey);
     if (sc) rows.sort((a, b) => { const x = a.v[sc.k], y = b.v[sc.k]; if (!finite(x)) return 1; if (!finite(y)) return -1; return sc.hi ? y - x : x - y; });
     const rk = Object.fromEntries(cols.map(c => [c.k, ranks(rows, c.k, c.hi)])), bl = Object.fromEntries(cols.map(c => [c.k, beats(rows, c.k, c.hi)]));
-    const det = document.createElement("details"); det.className = "grp";
+    const det = document.createElement("details"); det.className = "grp"; det.dataset.gi = gi;
     const anyOpen = rows.some(r => open.includes(gi + ":" + r.i));
     det.open = gi === 0 || state.openGroups.includes(gi) || anyOpen;
     const [th, tsub] = splitTitle(g.title);
-    let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p>${groupKey(rows)}<div class="wrap"><table><thead>`;
+    let h = `<summary title="press ${KEYS[gi] || ""} to open or close"><kbd class="gkey">${KEYS[gi] || ""}</kbd><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p>${groupKey(rows)}<div class="wrap"><table><thead>`;
     h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + '<th class="swh"></th></tr>';
     h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
     let prev = null;
@@ -1033,14 +1072,26 @@ function render() {
   });
   host.querySelectorAll("input.tog").forEach(t => { t.onclick = e => e.stopPropagation(); t.onkeydown = e => e.stopPropagation(); t.onchange = () => toggleCmp(t.dataset.key); });
   renderCompare();
-  fills.forEach(([id, r]) => { const box = host.querySelector(`.xbox[data-x="${id}"]`); if (box) (state.tab === "quant" ? fillQuant : fillQual)(box, r); });
+  fills.forEach(([id]) => { const box = host.querySelector(`.xbox[data-x="${id}"]`); if (!box) return;
+    const old = keep.get(id); if (old) { box.replaceWith(old); showPane(old); } else { box.dataset.sig = sig; showPane(box); } });
   document.getElementById("schedBody").innerHTML = D.schedule.map(s => `<tr><td class="b">${esc(s.block)}</td><td>${esc(s.runs)}<br><small style="color:var(--muted)">${esc(s.sched)} · ${esc(s.why)}</small></td></tr>`).join("");
   document.getElementById("schedN").textContent = D.schedule.length + " blocks";
   stick();
 }
 
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); history.replaceState(null, "", "#" + TABS[state.tab]); render(); });
-window.addEventListener("hashchange", () => { fromHash(); render(); });
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1), t = Object.keys(TABS).find(k => TABS[k] === h); if (t && t !== state.tab) setTab(t); });
+// hotkeys: 1 and 2 the tabs, a, b, c ... open or close a table and jump to it, 8 settings, 9 light or dark, 0 download
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+  const k = e.key.toLowerCase(), btn = {"8": "gear", "9": "theme", "0": "dl"}[k];
+  if (k === "1" || k === "2") { e.preventDefault(); setTab(k === "1" ? "quant" : "qual"); return; }
+  if (btn) { e.preventDefault(); e.stopPropagation(); document.getElementById(btn).click(); return; }
+  const gi = KEYS.indexOf(k); if (gi < 0) return;
+  const det = document.querySelector(`#groups details.grp[data-gi="${gi}"]`); if (!det) return;
+  e.preventDefault(); det.open = !det.open; det.scrollIntoView({block: "start"});
+});
 // settings panel: the gear opens it, a click outside or Escape closes it
 const gear = document.getElementById("gear"), panel = document.getElementById("settings");
 const showPanel = on => { panel.hidden = !on; gear.setAttribute("aria-expanded", on); };
@@ -1085,7 +1136,7 @@ themeWatch.observe(document.documentElement, {attributes: true, attributeFilter:
 // light / dark: follows the viewer until switched, then remembered
 const themeBtn = document.getElementById("theme");
 function effectiveDark() { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
-function labelTheme() { const dark = effectiveDark(); themeBtn.textContent = dark ? "☀" : "☾"; themeBtn.title = dark ? "light mode" : "dark mode"; themeBtn.setAttribute("aria-pressed", dark); }
+function labelTheme() { const dark = effectiveDark(); themeBtn.textContent = dark ? "☀" : "☾"; themeBtn.title = (dark ? "light mode" : "dark mode") + " [9]"; themeBtn.setAttribute("aria-pressed", dark); }
 try { const t = localStorage.getItem("board-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}
 themeBtn.onclick = () => { const t = effectiveDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; try { localStorage.setItem("board-theme", t); } catch (e) {} labelTheme(); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", labelTheme);
