@@ -458,9 +458,7 @@ def page(data: dict[str, Any]) -> str:
   </div>
   <div class="panel" id="settings" hidden>
     <div class="pset"><span class="lab">preset <span class="mod" id="mod"></span></span><div class="presets" id="presets"></div></div>
-    <div class="pall"><button type="button" id="allOn">all on</button><button type="button" id="allOff">all off</button></div>
     <fieldset class="cl"><legend>table values</legend>
-      <div class="prow"><span class="lab">layout</span><span class="radios" id="layout"></span></div>
       <div class="prow"><span class="lab">narrow: one metric</span><span class="radios" id="metric"></span></div>
       <div class="prow"><span class="lab">full width: metrics</span><span class="boxes" id="cols"></span></div>
       <div class="prow"><span class="lab">rows</span><span class="boxes"><label><input type="checkbox" id="hideStatic">hide published pipelines</label><label><input type="checkbox" id="hideRetrain">hide rows to retrain</label></span></div>
@@ -519,32 +517,31 @@ td.name small{font-size:12px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px}
 /* the frozen bar: title row, then the two tabs across the full width */
 header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(--panel);border-bottom:1px solid var(--rule);box-shadow:0 1px 6px rgba(0,0,0,.06)}
-.r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 14px}
+.r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:3px 14px}
 .r1 h1{font-size:1.35rem;text-align:center;margin:0}
 .when{font-size:.72rem;letter-spacing:.06em;color:var(--muted);font-family:"IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acts{display:flex;gap:6px;justify-content:flex-end}
-.acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:0;font:inherit;font-size:1.05rem;line-height:1;cursor:pointer;width:36px;height:36px;display:grid;place-items:center;white-space:nowrap}
+.acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:0;font:inherit;font-size:1.05rem;line-height:1;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;white-space:nowrap}
 .acts button:disabled{opacity:.6;cursor:progress}
 .acts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
-.tabs button{border:0;border-bottom:3px solid transparent;background:var(--panel);color:var(--muted);padding:9px 8px 7px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;min-height:42px}
+.tabs button{border:0;border-bottom:3px solid transparent;background:var(--panel);color:var(--muted);padding:4px 8px 3px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;min-height:30px}
 .tabs button+button{border-left:1px solid var(--rule)}
 .tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--ground)}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .r1{position:relative}
 header.bar{position:sticky}
-.panel{position:absolute;right:8px;top:48px;z-index:20;width:min(500px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
+.panel{position:absolute;right:8px;top:38px;z-index:20;width:min(500px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
 .panel[hidden]{display:none}
 .panel .lab{color:var(--muted);min-width:9em;display:inline-block}
 .pset{display:grid;gap:4px}
 .prow{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
 .presets{display:grid;grid-template-columns:repeat(5,auto);gap:4px}
 .presets button{white-space:nowrap;padding:3px 4px}
-.presets button,.pall button,.pcopy button,.radios button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
+.presets button,.pcopy button,.radios button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
 .presets button[aria-pressed="true"],.radios button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.presets button:focus-visible,.pall button:focus-visible,.pcopy button:focus-visible,.radios button:focus-visible,.panel input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.presets button:focus-visible,.pcopy button:focus-visible,.radios button:focus-visible,.panel input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mod{color:var(--y-ink)}
-.pall{display:flex;gap:6px}
 .cl{border:1px solid var(--rule);margin:0;padding:6px 8px 8px;display:grid;gap:6px}
 .cl legend{padding:0 4px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
 .radios,.boxes{display:flex;flex-wrap:wrap;gap:3px 10px;flex:1 1 220px}
@@ -588,7 +585,7 @@ details.grp>summary .t small{text-transform:none;letter-spacing:0}
 .cite svg{width:14px;height:14px;fill:currentColor}
 .cite:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 pre.bib{margin:0;flex:1 1 100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--panel);border:1px solid var(--rule);padding:6px 8px}
-@media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{width:34px;height:34px}}
+@media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{width:30px;height:30px}}
 .ctl{display:none;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:.76rem;color:var(--muted)}
 body.t-quant #ctl-quant,body.t-qual #ctl-qual{display:flex}
 .ctl label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
@@ -933,10 +930,6 @@ function apply(P) {
   D.terms.forEach(n => { state.terms[n] = P.terms.includes(n); });
   Object.assign(state, P.rows, P.samples);
 }
-function setAll(on) {
-  ALLM.forEach(k => { state.cols[k] = on; state.on[k] = on; }); D.terms.forEach(n => { state.terms[n] = on; });
-  state.gt = state.lidar = state.cone = on; state.hideStatic = state.hideRetrain = false;
-}
 if (state.v !== 2 || !PRESETS[state.preset]) { state.v = 2; state.preset = 0; state.back = null; apply(PRESETS[0]); }
 ALLM.forEach(k => { if (typeof state.cols[k] !== "boolean") state.cols[k] = true; });
 const radios = (id, opts, val, set) => { const el = document.getElementById(id);
@@ -953,7 +946,6 @@ function renderControls() {
   pr.querySelectorAll("button").forEach(b => b.onclick = () => { state.preset = +b.dataset.i; state.back = null; apply(PRESETS[state.preset]); save(); render(); });
   const modified = JSON.stringify(current()) !== JSON.stringify(snap(PRESETS[state.preset]));
   document.getElementById("mod").textContent = state.back ? "· compact: window too narrow" : modified ? "· changed" : "";
-  radios("layout", [["narrow", "narrow: one metric"], ["full", "full width"]], current().layout, v => { state.wide = LAYOUT[v]; state.back = null; });
   radios("metric", D.metrics.map(m => [m.key, m.label]), state.metric, v => { state.metric = v; });
   boxes("cols", D.metrics.map(m => [m.key, m.label]), k => state.cols[k], (k, on) => { state.cols[k] = on; });
   radios("xaxis", [["step", "steps"], ["epoch", "epochs"]], state.x, v => { state.x = v; });
@@ -1018,8 +1010,6 @@ gear.onclick = e => { e.stopPropagation(); showPanel(panel.hidden); };
 panel.addEventListener("click", e => e.stopPropagation());
 document.addEventListener("click", () => showPanel(false));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { showPanel(false); gear.focus(); } });
-document.getElementById("allOn").onclick = () => { setAll(true); save(); render(); };
-document.getElementById("allOff").onclick = () => { setAll(false); save(); render(); };
 document.getElementById("copy").onclick = () => {
   const text = "LiDAR-BEDLAM scoreboard: turn these settings into a preset (presets 1 All and 2 Compact stay; say which of 3 to 5 it replaces and its name)\n"
     + JSON.stringify({base: PRESETS[state.preset].name, ...current()}, null, 1);
