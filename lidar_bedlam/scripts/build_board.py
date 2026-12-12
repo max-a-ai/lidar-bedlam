@@ -551,10 +551,12 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .acts button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);border-radius:8px;padding:0;font:inherit;font-size:1.05rem;line-height:1;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;white-space:nowrap}
 .acts button:disabled{opacity:.6;cursor:progress}
 .acts button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tabs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
-.tabs button{border:0;border-bottom:3px solid transparent;background:var(--panel);color:var(--muted);padding:4px 8px 3px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;min-height:30px}
+.tabs{display:grid;grid-template-columns:1fr 1fr}
+.tabs button{border:0;background:var(--chip);color:var(--muted);padding:4px 8px 3px;font:inherit;font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;min-height:30px;filter:blur(.7px);opacity:.55;transition:filter .12s,opacity .12s}
+.tabs button:hover{filter:none;opacity:.85}
+.tabs button[aria-selected="false"]{box-shadow:inset 0 1px 0 var(--rule)}
 .tabs button+button{border-left:1px solid var(--rule)}
-.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--ground)}
+.tabs button[aria-selected="true"]{color:var(--ink);background:var(--panel);filter:none;opacity:1}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .r1{position:relative}
 header.bar{position:sticky}
