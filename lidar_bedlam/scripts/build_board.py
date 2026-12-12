@@ -151,10 +151,10 @@ def run_curves(root: Path, run: str) -> dict[str, Any] | None:
     }
 
 
-def model_config(run: str, root: Path, configs: Path) -> TrainConfig:
+def model_config(run_dir: Path, run: str, configs: Path) -> TrainConfig:
     """The run's own ``config.json`` (with every override it was trained
     with), or the repo config ``eval_runs.sbatch`` would use."""
-    own = root / "ckpt" / run / "config.json"
+    own = run_dir / "config.json"
     if own.exists():
         try:
             cfg = load_config(own)
@@ -253,18 +253,19 @@ def _records(
 
 @torch.no_grad()
 def run_meshes(
+    run_dir: Path,
     run: str,
-    root: Path,
     configs: Path,
     batches: dict[str, dict[str, Any]],
     sources: list[dict[str, Any]],
     smpl: SmplModel,
     dev: torch.device,
 ) -> dict[str, Any]:
-    """The run's mesh and errors on every fixed record, from ``last.pt``."""
-    model = build_model(model_config(run, root, configs)).to(dev)
+    """The run's mesh and errors on every fixed record, from ``last.pt``
+    and ``config.json`` in ``run_dir``."""
+    model = build_model(model_config(run_dir, run, configs)).to(dev)
     state = torch.load(
-        root / "ckpt" / run / "last.pt", map_location=dev, weights_only=False
+        run_dir / "last.pt", map_location=dev, weights_only=False
     )
     lack, extra = model.load_state_dict(state["model"], strict=False)
     if extra:
@@ -320,10 +321,21 @@ def cached_meshes(
     compute: bool,
     args: tuple[Any, ...],
 ) -> dict[str, Any]:
-    """``{"q": ...}`` or ``{"note": why not}``, cached per checkpoint."""
-    ckpt = args[0] / "ckpt" / run / "last.pt"
+    """``{"q": ...}`` or ``{"note": why not}``.
+
+    First the dump the eval job writes on Helma (``eval/<run>-samples.json``,
+    see ``dump_samples.py``), so no checkpoint has to travel; else a local
+    checkpoint in ``ckpt/<run>/``, cached per checkpoint.
+    """
+    root = args[0]
+    dump = root / "eval" / f"{run}-samples.json"
+    if dump.exists():
+        d = json.loads(dump.read_text())
+        if d.get("fp") == fp:
+            return {k: d[k] for k in ("q", "note") if k in d}
+    ckpt = root / "ckpt" / run / "last.pt"
     if not ckpt.exists():
-        return {"note": "no checkpoint pulled from Helma"}
+        return {"note": "no samples yet: the next eval on Helma writes them"}
     st = ckpt.stat()
     tag = [fp, st.st_size, int(st.st_mtime)]
     path = cache / f"{run}.json"
@@ -334,7 +346,9 @@ def cached_meshes(
     if not compute:
         return {"note": "meshes not computed yet (built with --no-meshes)"}
     try:
-        out: dict[str, Any] = {"q": run_meshes(run, *args)}
+        out: dict[str, Any] = {
+            "q": run_meshes(root / "ckpt" / run, run, *args[1:])
+        }
     except Exception as e:  # noqa: BLE001 - one broken run must not stop the page
         out = {"note": f"model could not be rebuilt: {e}"[:300]}
     sys.stdout.write(f"meshes {run}: {'ok' if 'q' in out else out['note']}\n")
@@ -556,6 +570,14 @@ body.wide th.swh,body.wide td.swc{width:58px}
 table.cv td.name{box-shadow:inset 4px 0 0 var(--c)}
 table.cv td.best,body .card table.mt td.best{font-weight:600}
 @container (max-width:820px){.cmp .xgrid{grid-template-columns:minmax(0,1fr)}}
+/* groups read as separate tables: space between, a header strip each */
+#groups{display:grid;gap:22px}
+details.grp{border:1px solid var(--muted)}
+details.grp>summary{background:var(--chip);padding:9px 12px}
+details.grp[open]>summary{border-bottom:1px solid var(--muted);margin-bottom:6px}
+details.grp>summary .t{text-transform:uppercase;letter-spacing:.06em}
+details.grp>summary .t small{text-transform:none;letter-spacing:0}
+.arr{color:var(--accent);font-weight:600}
 .xfoot{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;border-top:1px dashed var(--rule);padding-top:6px}
 .xfoot .about{flex:1 1 260px;color:var(--muted);font-size:12px}
 .xfoot .about b{color:var(--ink);font-weight:600}
@@ -854,7 +876,7 @@ function renderCompare() {
   h += ser.map(s => `<button type="button" class="cchip ${s.cls}" data-key="${esc(s.key)}" title="remove from the comparison"><i class="dot"></i>${esc(s.name)} ×</button>`).join("") + "</div>";
   const wide = isWide(), shown = D.metrics.filter(m => state.cols[m.key]), use = wide && shown.length ? shown : D.metrics;
   h += `<div class="wrap"><table class="cv"><thead><tr><th></th>${D.splits.map(sp => `<th class="split" colspan="${use.length}">${esc(sp.short)}</th>`).join("")}</tr>`
-    + `<tr><th>method</th>${D.splits.map(() => use.map(m => `<th>${esc(m.label)}</th>`).join("")).join("")}</tr></thead><tbody>`;
+    + `<tr><th>method</th>${D.splits.map(() => use.map(m => `<th>${esc(m.label)} <span class="arr" title="${m.higher ? "higher" : "lower"} is better">${m.higher ? "↑" : "↓"}</span></th>`).join("")).join("")}</tr></thead><tbody>`;
   const cols = D.splits.flatMap(sp => use.map(m => ({k: sp.tag + "_" + m.key, hi: m.higher, m: m.key})));
   const best = Object.fromEntries(cols.map(c => { const v = ser.map(s => s.r.v[c.k]).filter(finite); return [c.k, v.length > 1 ? (c.hi ? Math.max(...v) : Math.min(...v)) : null]; }));
   ser.forEach(s => { h += `<tr class="${s.cls}"><td class="name"><i class="dot"></i>${tag(s.r)}${esc(s.name)}</td>` + cols.map(c => { const v = s.r.v[c.k]; return `<td class="${finite(v) && v === best[c.k] ? "best" : ""}">${fmt(c.m, v)}</td>`; }).join("") + "</tr>"; });
@@ -938,7 +960,7 @@ function renderControls() {
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide);
   document.getElementById("stamp").textContent = D.stamp;
-  document.getElementById("unit").textContent = wide ? "mm unless stated; transl in m; mAP higher is better" : unit(state.metric);
+  document.getElementById("unit").textContent = "↓ lower is better · ↑ higher is better · mm, transl in m";
   renderControls();
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
@@ -960,7 +982,7 @@ function render() {
     const [th, tsub] = splitTitle(g.title);
     let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p><div class="wrap"><table><thead>`;
     h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + '<th class="swh"></th></tr>';
-    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
+    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}" title="${c.hi ? "higher" : "lower"} is better; click to sort">${esc(c.label)} <span class="arr">${c.hi ? "↑" : "↓"}</span>${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
     let prev = null;
     rows.forEach((r, i) => {
       const div = prev === "static" && r.kind === "ours" ? " divider" : ""; prev = r.kind;

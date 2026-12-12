@@ -17,6 +17,11 @@
 # The config of a run is derived from its name: abl-scale-16x-001 ->
 # configs/ablation_scale_16x.yaml, full-mix80-000 -> configs/full_mix80.yaml,
 # abl-gate-hard-s1 -> configs/ablation_gate_hard.yaml.
+#
+# After the evaluations every run also gets outputs/eval/<run>-samples.json:
+# last.pt's meshes on the scoreboard's five fixed records (dump_samples.py),
+# so the board needs no checkpoint off the cluster. Samples only, no eval:
+#   sbatch --export=ALL,SAMPLES_ONLY=1,RUNS="d-cam-only-000 m-nobox-000" lidar_bedlam/slurm/eval_runs.sbatch
 set -uo pipefail
 
 REPO=${REPO:-/hnvme/workspace/v103fe17-lidar-bedlam}
@@ -41,6 +46,7 @@ config_of() {
 }
 
 for run in $RUNS; do
+  [ "${SAMPLES_ONLY:-0}" = "1" ] && break
   cfg=$(config_of "$run")
   if [ ! -f "$cfg" ]; then echo "$run: no config $cfg, skipped"; continue; fi
   for ckpt in best last; do
@@ -54,4 +60,6 @@ for run in $RUNS; do
       --out "$out" || echo "$run $ckpt failed"
   done
 done
+FORCE_FLAG=""; [ "${FORCE:-0}" = "1" ] && FORCE_FLAG="--force"
+uv run python lidar_bedlam/scripts/dump_samples.py --runs "$RUNS" $FORCE_FLAG || echo "samples failed"
 echo "eval done"
