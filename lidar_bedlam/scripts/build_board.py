@@ -471,6 +471,7 @@ def page(data: dict[str, Any]) -> str:
 <div class="queue" id="queue"></div>
 <div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span><span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo</span><span><span class="tag no">✗ kp</span>keypoints only</span><span id="unit"></span></div>
 <div id="groups"></div>
+<section class="cmp" id="cmp" aria-live="polite"></section>
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
 <details class="grp"><summary><span class="t">Notes</span></summary><div class="notes">
 <p><b>Training curves</b> are read from each run's <code>metrics.jsonl</code>: train-loss terms as a rolling median over {LOSS_WINDOW} logged rows, evaluations at every validation pass. The trainer logs no validation loss; the validation metrics are the held-out signal. The dashed line is the best published pipeline at its table value.</p>
@@ -535,6 +536,26 @@ header.bar{position:sticky}
 #copied{color:var(--muted)}
 #copyText{width:100%;min-height:90px;font-size:12px;background:var(--ground);color:var(--ink);border:1px solid var(--rule)}
 th .met{display:block;font-weight:400;color:var(--muted);letter-spacing:.02em;text-transform:none}
+.s2{--c:var(--s2)}.s3{--c:var(--s3)}.s1{--c:var(--s1)}
+:root{--s2:#eb6834;--s3:#1baf7a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--s2:#d95926;--s3:#199e70}}
+:root[data-theme="dark"]{--s2:#d95926;--s3:#199e70}
+th.swh,td.swc{width:64px;text-align:center!important;padding-inline:4px}
+body.wide th.swh,body.wide td.swc{width:58px}
+.tog{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:11px!important;background:var(--rule);position:relative;cursor:pointer;margin:0;vertical-align:middle;transition:background .15s;flex:none}
+.tog::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%!important;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:left .15s}
+.tog:checked{background:var(--c,var(--accent))}.tog:checked::after{left:18px}
+.tog:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.tog,.tog::after{transition:none}}
+.cmp{background:var(--panel);border:1px solid var(--rule);padding:10px 12px;display:grid;gap:8px;container-type:inline-size}
+.chead{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}
+.chead h2{margin:0;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.cchip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--c);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
+.cchip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cmp .dot,.card .dot{display:inline-block;width:9px;height:9px;background:var(--c);margin-right:5px;vertical-align:0}
+table.cv td.name{box-shadow:inset 4px 0 0 var(--c)}
+table.cv td.best,body .card table.mt td.best{font-weight:600}
+@container (max-width:820px){.cmp .xgrid{grid-template-columns:minmax(0,1fr)}}
 .xfoot{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;border-top:1px dashed var(--rule);padding-top:6px}
 .xfoot .about{flex:1 1 260px;color:var(--muted);font-size:12px}
 .xfoot .about b{color:var(--ink);font-weight:600}
@@ -580,7 +601,7 @@ body .card table.mt th{font-size:.56rem;border-top:0}
 SCRIPT = r"""
 {
 const D = JSON.parse(document.getElementById("payload").textContent);
-const AUTO_WIDE_PX = 800, MAX_QUAL = 3;
+const AUTO_WIDE_PX = 800, MAX_QUAL = 2;
 const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
@@ -631,42 +652,55 @@ function epochOf(ep) {
   if (!ep || ep.length < 2) return null;
   return s => { let i = 1; while (i < ep.length - 1 && ep[i][0] < s) i++; const [s0, e0] = ep[i - 1], [s1, e1] = ep[i]; return s1 > s0 ? e0 + (e1 - e0) * (s - s0) / (s1 - s0) : e1; };
 }
-function lossFig(el, c) {
-  const names = Object.keys(c.loss).filter(n => state.terms[n] !== false);
-  if (!names.length) return empty(el, Object.keys(c.loss).length ? "no loss term checked" : "no train loss logged");
-  const toX = state.x === "epoch" ? epochOf(c.epoch) : null;
+// a series is one row on a figure: {name, color, r, c (its curves) or o (its record)}
+function lossFig(el, ser) {
+  const have = ser.filter(s => s.c), all = new Set(have.flatMap(s => Object.keys(s.c.loss)));
+  const names = D.terms.filter(n => all.has(n) && state.terms[n] !== false);
+  if (!names.length) return empty(el, all.size ? "no loss term checked" : "no train loss logged");
   const C = Math.min(3, names.length), R = Math.ceil(names.length / C), at = grid(R, C, 0.07, 0.42 / Math.max(R, 1) * 0.5);
   el.style.height = (R * 105 + 30) + "px";
   const layout = base({margin: {l: 34, r: 4, t: 14, b: 20}, annotations: []}), tr = [];
   names.forEach((n, i) => {
-    const ri = Math.floor(i / C), ci = i % C, g = at(ri, ci), k = i ? i + 1 : "", xa = "x" + k, ya = "y" + k, pts = c.loss[n];
-    const ys = pts.map(p => p[1]), pos = ys.every(y => y > 0);
+    const ri = Math.floor(i / C), ci = i % C, g = at(ri, ci), k = i ? i + 1 : "", xa = "x" + k, ya = "y" + k;
+    const pos = have.every(s => !s.c.loss[n] || s.c.loss[n].every(p => p[1] > 0));
     layout["xaxis" + k] = ax({domain: [g.x0, g.x0 + g.w], anchor: ya, nticks: 3, showticklabels: ri === R - 1 || i + C >= names.length});
     layout["yaxis" + k] = ax({domain: [g.y1 - g.h, g.y1], anchor: xa, nticks: 3, type: pos ? "log" : "linear", exponentformat: "power"});
     layout.annotations.push({text: `<b>${esc(n)}</b>`, x: g.x0, y: g.y1, xref: "paper", yref: "paper", xanchor: "left", yanchor: "bottom", showarrow: false, font: {size: 9, color: css("--ink")}});
-    tr.push({type: "scatter", mode: "lines", x: pts.map(p => toX ? toX(p[0]) : p[0]), y: ys, xaxis: xa, yaxis: ya, line: {color: css("--spark"), width: 1.4},
-      hovertemplate: `${esc(n)} %{y:.4g}<br>${state.x} %{x:.${toX ? 2 : 0}f}<extra></extra>`});
+    have.forEach(s => { const pts = s.c.loss[n]; if (!pts) return; const toX = state.x === "epoch" ? epochOf(s.c.epoch) : null;
+      tr.push({type: "scatter", mode: "lines", x: pts.map(p => toX ? toX(p[0]) : p[0]), y: pts.map(p => p[1]), xaxis: xa, yaxis: ya, line: {color: s.color, width: 1.4},
+        hovertemplate: `${esc(s.name)}<br>${esc(n)} %{y:.4g}<br>${state.x} %{x:.${toX ? 2 : 0}f}<extra></extra>`}); });
   });
   Plotly.react(el, tr, layout, FLAT);
 }
-function evalFig(el, c) {
+function evalFig(el, ser) {
   const ms = D.metrics.filter(m => state.on[m.key]);
   if (!ms.length) return empty(el, "no eval param checked");
-  if (!Object.keys(c.eval).length) return empty(el, "no evaluation logged");
-  const toX = state.x === "epoch" ? epochOf(c.epoch) : null, R = D.splits.length, C = ms.length, at = grid(R, C, C > 4 ? 0.035 : 0.05, 0.09);
+  const have = ser.filter(s => s.c && Object.keys(s.c.eval).length);
+  if (!have.length && !ser.some(s => s.r.kind === "static")) return empty(el, "no evaluation logged");
+  let xmax = 0;
+  have.forEach(s => { const toX = state.x === "epoch" ? epochOf(s.c.epoch) : null; Object.values(s.c.eval).forEach(p => p.forEach(q => xmax = Math.max(xmax, toX ? toX(q[0]) : q[0]))); });
+  xmax = xmax || 1;
+  const R = D.splits.length, C = ms.length, at = grid(R, C, C > 4 ? 0.035 : 0.05, 0.09), showRef = ser.every(s => s.r.kind !== "static");
   const layout = base({margin: {l: 40, r: 6, t: 18, b: 22}, hovermode: "closest", annotations: []}), tr = [];
-  let xmax = 0; Object.values(c.eval).forEach(p => p.forEach(q => xmax = Math.max(xmax, toX ? toX(q[0]) : q[0])));
-  D.splits.forEach((s, ri) => ms.forEach((m, ci) => {
+  D.splits.forEach((sp, ri) => ms.forEach((m, ci) => {
     const n = ri * C + ci + 1, k = n === 1 ? "" : n, xa = "x" + k, ya = "y" + k, g = at(ri, ci);
-    layout["xaxis" + k] = ax({domain: [g.x0, g.x0 + g.w], anchor: ya, matches: n === 1 ? undefined : "x", showticklabels: ri === R - 1, range: [0, xmax || 1], nticks: 3});
-    layout["yaxis" + k] = ax({domain: [g.y1 - g.h, g.y1], anchor: xa, nticks: 3, title: ci === 0 ? {text: s.short, font: {size: 10, color: css("--ink")}} : undefined});
+    layout["xaxis" + k] = ax({domain: [g.x0, g.x0 + g.w], anchor: ya, matches: n === 1 ? undefined : "x", showticklabels: ri === R - 1, range: [0, xmax], nticks: 3});
+    layout["yaxis" + k] = ax({domain: [g.y1 - g.h, g.y1], anchor: xa, nticks: 3, title: ci === 0 ? {text: sp.short, font: {size: 10, color: css("--ink")}} : undefined});
     if (ri === 0) layout.annotations.push({text: `<b>${esc(m.label)}</b>`, x: g.x0 + g.w / 2, y: 1, xref: "paper", yref: "paper", yanchor: "bottom", showarrow: false, font: {size: 10, color: css("--ink")}});
-    const key = s.tag + "_" + m.key, dec = m.key === "transl_err_m" ? 3 : m.key === "map" ? 2 : 1, pts = c.eval[key], ref = D.best_static[key];
-    if (pts && pts.length) tr.push({type: "scatter", mode: pts.length > 1 ? "lines" : "markers", x: pts.map(p => toX ? toX(p[0]) : p[0]), y: pts.map(p => p[1]), xaxis: xa, yaxis: ya,
-      line: {color: css("--spark"), width: 1.5}, marker: {color: css("--spark"), size: 5}, hovertemplate: `${esc(s.short)} ${esc(m.label)} %{y:.${dec}f}<br>${state.x} %{x:.${toX ? 2 : 0}f}<extra></extra>`});
-    if (finite(ref)) tr.push({type: "scatter", mode: "lines", x: [0, xmax || 1], y: [ref, ref], xaxis: xa, yaxis: ya, line: {color: css("--muted"), width: 1, dash: "dash"},
+    const key = sp.tag + "_" + m.key, dec = m.key === "transl_err_m" ? 3 : m.key === "map" ? 2 : 1, ref = D.best_static[key];
+    let any = false;
+    ser.forEach(s => {
+      const pts = s.c && s.c.eval[key];
+      if (pts && pts.length) { any = true; const toX = state.x === "epoch" ? epochOf(s.c.epoch) : null;
+        tr.push({type: "scatter", mode: pts.length > 1 ? "lines" : "markers", x: pts.map(p => toX ? toX(p[0]) : p[0]), y: pts.map(p => p[1]), xaxis: xa, yaxis: ya,
+          line: {color: s.color, width: 1.5}, marker: {color: s.color, size: 5}, hovertemplate: `${esc(s.name)}<br>${esc(sp.short)} ${esc(m.label)} %{y:.${dec}f}<br>${state.x} %{x:.${toX ? 2 : 0}f}<extra></extra>`}); }
+      else if (s.r.kind === "static" && finite(s.r.v[key])) { any = true;
+        tr.push({type: "scatter", mode: "lines", x: [0, xmax], y: [s.r.v[key], s.r.v[key]], xaxis: xa, yaxis: ya, line: {color: s.color, width: 1.3, dash: "dash"},
+          hovertemplate: `${esc(s.name)} (table value) ${fmt(m.key, s.r.v[key])}<extra></extra>`}); }
+    });
+    if (showRef && finite(ref)) tr.push({type: "scatter", mode: "lines", x: [0, xmax], y: [ref, ref], xaxis: xa, yaxis: ya, line: {color: css("--muted"), width: 1, dash: "dash"},
       hovertemplate: `best published pipeline ${fmt(m.key, ref)}<extra></extra>`});
-    if (!pts || !pts.length) layout.annotations.push({text: m.key === "pve" && s.tag === "W" ? "no mesh label" : "not logged", x: g.x0 + g.w / 2, y: g.y1 - g.h / 2, xref: "paper", yref: "paper", showarrow: false, font: {size: 9, color: css("--muted")}});
+    if (!any) layout.annotations.push({text: m.key === "pve" && sp.tag === "W" ? "no mesh label" : "not logged", x: g.x0 + g.w / 2, y: g.y1 - g.h / 2, xref: "paper", yref: "paper", showarrow: false, font: {size: 9, color: css("--muted")}});
   }));
   Plotly.react(el, tr, layout, FLAT);
 }
@@ -693,18 +727,22 @@ function bindFoot(box, r) {
     pre = document.createElement("pre"); pre.className = "bib"; pre.textContent = r.bib; b.parentElement.appendChild(pre); b.setAttribute("aria-expanded", "true");
     if (navigator.clipboard) navigator.clipboard.writeText(r.bib).then(() => { b.lastChild.textContent = "cite · copied"; }).catch(() => {}); };
 }
+const curvesHtml = '<div class="xgrid"><div><div class="ph">train loss terms · rolling median</div><div class="plot lossf"><div class="empty">loading…</div></div></div>'
+  + '<div><div class="ph">validation · rows: sets · columns: eval params · dashed: published pipeline at its table value</div><div class="plot evalf"><div class="empty">loading…</div></div></div></div>';
+function drawCurves(host, ser) {
+  const files = ser.map(s => s.r.kind === "ours" && s.r.file ? load(s.r.file).catch(() => null) : Promise.resolve(null));
+  Promise.all(files).then(ds => {
+    if (!host.isConnected) return;
+    const full = ser.map((s, i) => Object.assign({}, s, {c: ds[i] && ds[i].curves}));
+    const lf = host.querySelector(".lossf"), ef = host.querySelector(".evalf"); lf.innerHTML = ""; ef.innerHTML = "";
+    lossFig(lf, full); evalFig(ef, full);
+  });
+}
 function fillQuant(box, r) {
-  box.innerHTML = (isWide() ? "" : mini(r)) + (r.kind === "ours" && r.file
-    ? `<div class="xgrid"><div><div class="ph">train loss terms · rolling median</div><div class="plot lossf"><div class="empty">loading…</div></div></div>`
-      + `<div><div class="ph">validation · rows: sets · columns: eval params · dashed: best published pipeline</div><div class="plot evalf"><div class="empty">loading…</div></div></div></div>`
+  const curves = r.kind === "ours" && r.file;
+  box.innerHTML = (isWide() ? "" : mini(r)) + (curves ? curvesHtml
     : `<div class="fn">${r.kind === "static" ? "published pipeline: table values only, no training curves" : "reported numbers only"}</div>`) + foot(r); bindFoot(box, r);
-  if (!(r.kind === "ours" && r.file)) return;
-  load(r.file).then(d => {
-    if (!box.isConnected) return;
-    const lf = box.querySelector(".lossf"), ef = box.querySelector(".evalf");
-    if (!d.curves) { empty(lf, "no metrics.jsonl mirrored"); empty(ef, "no metrics.jsonl mirrored"); return; }
-    lf.innerHTML = ""; ef.innerHTML = ""; lossFig(lf, d.curves); evalFig(ef, d.curves);
-  }).catch(e => { if (box.isConnected) box.querySelectorAll(".plot").forEach(p => empty(p, "could not load: " + e.message)); });
+  if (curves) drawCurves(box, [{r, name: shortName(r), color: css("--spark")}]);
 }
 
 // ---------- qualitative
@@ -720,21 +758,21 @@ function xyz(b64, c) {
   const out = {x, y, z}; cache.set(key, out); return out;
 }
 function project(K, p, step) { const u = [], v = []; for (let i = 0; i < p.x.length; i += step) { const z = p.z[i]; if (z < 1e-3) continue; u.push(K[0][0] * p.x[i] / z + K[0][2]); v.push(K[1][1] * p.y[i] / z + K[1][2]); } return {u, v}; }
-function imageFig(s, d, label) {
-  const tr = [];
-  if (d) { const q = project(s.K, xyz(d.verts, s.centre), 6); tr.push({type: "scatter", mode: "markers", x: q.u, y: q.v, marker: {size: 2.5, color: css("--s1"), opacity: 0.55}, name: label, hoverinfo: "name"}); }
+function imageFig(s, list) {
+  const tr = list.filter(m => m.o).map(m => { const q = project(s.K, xyz(m.o.verts, s.centre), 6);
+    return {type: "scatter", mode: "markers", x: q.u, y: q.v, marker: {size: 2.5, color: m.color, opacity: 0.55}, name: m.name, hoverinfo: "name"}; });
   if (state.gt && s.kp2d.length) tr.push({type: "scatter", mode: "markers", x: s.kp2d.map(p => p[0]), y: s.kp2d.map(p => p[1]), name: "ground truth 2D joints", marker: {size: 7, color: "rgba(255,255,255,0.92)", line: {color: "#111", width: 1.5}}, hoverinfo: "name"});
   return [tr, base({images: [{source: s.image, xref: "x", yref: "y", x: 0, y: 0, sizex: 256, sizey: 256, xanchor: "left", yanchor: "top", layer: "below", sizing: "stretch"}],
     xaxis: {range: [0, 256], visible: false, constrain: "domain"}, yaxis: {range: [256, 0], visible: false, scaleanchor: "x"}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
 // the camera sits at the origin of this frame (x right, y down, z forward):
-// the crop's viewing cone, and a ray to the label's centre and to the
-// predicted mesh's centre; the angle between the rays is the sideways
-// error, the gap along them the depth error
-function cone(s, d) {
+// the crop's viewing cone, a ray to the label's centre and one to each
+// predicted mesh's centre; the angle between rays is the sideways error,
+// the gap along them the depth error
+function cone(s, list) {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
-  const pc = d ? (p => [mean(p.x), mean(p.y), mean(p.z)])(xyz(d.verts, s.centre)) : null;
-  const far = 1.15 * Math.max(s.centre[2], pc ? pc[2] : 0, 1), K = s.K;
+  const pcs = list.filter(m => m.o).map(m => ({m, p: (p => [mean(p.x), mean(p.y), mean(p.z)])(xyz(m.o.verts, s.centre))}));
+  const far = 1.15 * Math.max(s.centre[2], ...pcs.map(q => q.p[2]), 1), K = s.K;
   const ray = (u, v) => [(u - K[0][2]) / K[0][0] * far, (v - K[1][2]) / K[1][1] * far, far];
   const c = [ray(0, 0), ray(256, 0), ray(256, 256), ray(0, 256)], x = [], y = [], z = [];
   const seg = (p, q) => { x.push(p[0], q[0], null); y.push(p[1], q[1], null); z.push(p[2], q[2], null); };
@@ -743,47 +781,88 @@ function cone(s, d) {
     {type: "scatter3d", mode: "markers", x: [0], y: [0], z: [0], name: "camera", marker: {size: 5, color: css("--ink"), symbol: "square"}, hoverinfo: "name"}];
   const toward = (p, name, color, dash) => { const k = far / p[2]; out.push({type: "scatter3d", mode: "lines", x: [0, p[0] * k], y: [0, p[1] * k], z: [0, far], name, line: {color, width: 3, dash}, hoverinfo: "name"}); };
   toward(s.centre, `ray to the label centre (${s.centre[2].toFixed(1)} m)`, css("--gtc"), "dash");
-  if (pc) toward(pc, `ray to the predicted mesh centre (${pc[2].toFixed(1)} m)`, css("--s1"), "solid");
+  pcs.forEach(({m, p}) => toward(p, `ray to ${m.name}'s mesh centre (${p[2].toFixed(1)} m)`, m.color, "solid"));
   return out;
 }
-function sceneFig(s, d, label) {
-  const tr = [];
-  if (d) { const p = xyz(d.verts, s.centre); tr.push({type: "mesh3d", x: p.x, y: p.y, z: p.z, i: FI, j: FJ, k: FK, name: label, color: css("--s1"), opacity: 0.55, hoverinfo: "name", lighting: {ambient: 0.55, diffuse: 0.7, specular: 0.05, roughness: 0.9}}); }
+function sceneFig(s, list) {
+  const tr = list.filter(m => m.o).map(m => { const p = xyz(m.o.verts, s.centre);
+    return {type: "mesh3d", x: p.x, y: p.y, z: p.z, i: FI, j: FJ, k: FK, name: m.name, color: m.color, opacity: 0.5, hoverinfo: "name", lighting: {ambient: 0.55, diffuse: 0.7, specular: 0.05, roughness: 0.9}}; });
   if (state.gt) {
     if (s.gt_mesh) { const g = xyz(s.gt_mesh, s.centre); tr.push({type: "mesh3d", x: g.x, y: g.y, z: g.z, i: FI, j: FJ, k: FK, name: "ground truth mesh", color: css("--gtc"), opacity: 0.18, hoverinfo: "name"}); }
     const j = xyz(s.gt_joints, s.centre); tr.push({type: "scatter3d", mode: "markers", x: j.x, y: j.y, z: j.z, name: "ground truth joints", marker: {size: 3.5, color: css("--gtc"), symbol: "diamond"}, hoverinfo: "name"});
   }
   if (state.lidar && s.points) { const p = xyz(s.points, s.centre); tr.push({type: "scatter3d", mode: "markers", x: p.x, y: p.y, z: p.z, name: `LiDAR returns fed to the model (${s.n_points})`, marker: {size: 1.8, color: css("--lidar"), opacity: 0.9}, hoverinfo: "name"}); }
-  if (state.cone) tr.push(...cone(s, d));
+  if (state.cone) tr.push(...cone(s, list));
   const a = t => ({title: {text: t, font: {size: 9}}, color: css("--muted"), gridcolor: css("--rule"), zerolinecolor: css("--rule"), backgroundcolor: css("--panel"), showbackground: true, tickfont: {size: 8}, nticks: 4});
   return [tr, base({scene: {aspectmode: "data", xaxis: a("x right"), yaxis: a("y down"), zaxis: a("z forward"), camera: {up: {x: 0, y: -1, z: 0}, eye: {x: 0.6, y: -0.85, z: -2.9}}}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
-function recTable(d) {
-  const ks = REC.filter(k => state.on[k] !== false);
-  return `<table class="mt"><thead><tr>${ks.map(k => `<th>${esc(M[k].label)}</th>`).join("")}</tr></thead><tbody><tr>${ks.map(k => `<td>${fmt(k, d && d.m[k])}</td>`).join("")}</tr></tbody></table>`;
+function recTable(list) {
+  const ks = REC.filter(k => state.on[k] !== false), named = list.length > 1;
+  const best = Object.fromEntries(ks.map(k => { const v = list.map(m => m.o && m.o.m[k]).filter(finite); return [k, v.length > 1 ? Math.min(...v) : null]; }));
+  return `<table class="mt"><thead><tr>${named ? "<th></th>" : ""}${ks.map(k => `<th>${esc(M[k].label)}</th>`).join("")}</tr></thead><tbody>`
+    + list.map(m => `<tr class="${m.cls || ""}">${named ? `<td><i class="dot"></i></td>` : ""}${ks.map(k => { const v = m.o && m.o.m[k]; return `<td class="${finite(v) && v === best[k] ? "best" : ""}">${fmt(k, v)}</td>`; }).join("")}</tr>`).join("")
+    + "</tbody></table>";
+}
+// five records with every given row's mesh; each row = {r, name, color, cls}
+function drawSamples(host, ser) {
+  Promise.all([load("shared.json"), ...ser.map(s => s.r.file ? load(s.r.file).catch(() => null) : Promise.resolve(null))]).then(([sh, ...ds]) => {
+    if (!host.isConnected) return;
+    const live = ser.map((s, i) => Object.assign({}, s, {q: ds[i] && ds[i].q, note: ds[i] && ds[i].note})).filter(s => s.q);
+    if (!live.length) { host.innerHTML = `<div class="empty">${esc((ds.find(d => d && d.note) || {}).note || "no meshes for this row yet")}</div>`; return; }
+    faces(sh.faces);
+    const all = sh.sources.flatMap(src => src.samples.map((s, i) => ({s, set: src.name, list: live.map(m => ({name: m.name, color: m.color, cls: m.cls, o: (m.q[src.id] || [])[i]}))})));
+    host.innerHTML = all.map(({s, set, list}) => {
+      const gt = s.gt_mesh ? "SMPL label mesh" : "3D keypoints only, no mesh label", o = list[0].o;
+      const miss = list.filter(m => !m.o).map(m => m.name), clip = list.filter(m => m.o && m.o.clipped).map(m => m.name);
+      return `<article class="card"><h3><b>${esc(set)}</b> ${esc(s.key)}</h3><div class="meta">${o && o.depth_m != null ? o.depth_m + " m away · " : ""}${s.n_points} returns · label: ${gt}`
+        + `${miss.length ? ` · <span class="warn">no prediction: ${esc(miss.join(", "))}</span>` : ""}${clip.length ? ` · <span class="warn">clipped: ${esc(clip.join(", "))}</span>` : ""}</div>`
+        + `<div class="plot img"></div><div class="plot sc"></div>${recTable(list)}</article>`;
+    }).join("");
+    const cards = host.querySelectorAll(".card");
+    all.forEach(({s, list}, i) => {
+      const [ti, li] = imageFig(s, list), [ts, ls] = sceneFig(s, list);
+      Plotly.react(cards[i].querySelector(".img"), ti, li, FLAT); Plotly.react(cards[i].querySelector(".sc"), ts, ls, CONFIG);
+    });
+  }).catch(e => { if (host.isConnected) host.innerHTML = `<div class="empty">could not load: ${esc(e.message)}</div>`; });
 }
 function fillQual(box, r) {
   box.innerHTML = (isWide() ? "" : mini(r)) + (r.file ? `<div class="cards"><div class="empty">loading…</div></div>` : `<div class="fn">reported numbers only: nothing to draw</div>`) + foot(r); bindFoot(box, r);
-  if (!r.file) return;
-  Promise.all([load("shared.json"), load(r.file)]).then(([sh, d]) => {
-    if (!box.isConnected) return;
-    const host = box.querySelector(".cards");
-    if (!d.q) { host.innerHTML = `<div class="empty">${esc(d.note || "no meshes")}</div>`; return; }
-    faces(sh.faces);
-    const all = sh.sources.flatMap(src => src.samples.map((s, i) => ({s, o: (d.q[src.id] || [])[i], set: src.name})));
-    const label = splitName(r.label)[0];
-    host.innerHTML = all.map(({s, o, set}) => {
-      const gt = s.gt_mesh ? "SMPL label mesh" : "3D keypoints only, no mesh label";
-      const warn = o && o.clipped ? '<span class="warn"> · mesh more than 32 m off-centre, clipped</span>' : "";
-      return `<article class="card"><h3><b>${esc(set)}</b> ${esc(s.key)}</h3><div class="meta">${o && o.depth_m != null ? o.depth_m + " m away · " : ""}${s.n_points} returns · label: ${gt}${o ? "" : ' · <span class="warn">no prediction for this record</span>'}${warn}</div>`
-        + `<div class="plot img"></div><div class="plot sc"></div>${recTable(o)}</article>`;
-    }).join("");
-    const cards = host.querySelectorAll(".card");
-    all.forEach(({s, o}, i) => {
-      const [ti, li] = imageFig(s, o, label), [ts, ls] = sceneFig(s, o, label);
-      Plotly.react(cards[i].querySelector(".img"), ti, li, FLAT); Plotly.react(cards[i].querySelector(".sc"), ts, ls, CONFIG);
-    });
-  }).catch(e => { if (box.isConnected) box.querySelector(".cards").innerHTML = `<div class="empty">could not load: ${esc(e.message)}</div>`; });
+  if (r.file) drawSamples(box.querySelector(".cards"), [{r, name: shortName(r), color: css("--s1")}]);
+}
+
+// ---------- compare: up to three rows switched on, each in its own colour
+const SL = ["s1", "s2", "s3"], ROWS = new Map();
+D.groups.forEach(g => g.rows.forEach(r => { const k = r.mid || r.label; if (!ROWS.has(k)) ROWS.set(k, r); }));
+const rowKey = r => r.mid || r.label;
+if (!Array.isArray(state.cmp) || state.cmp.length !== 3) state.cmp = [null, null, null];
+state.cmp = state.cmp.map(k => k && ROWS.has(k) ? k : null);
+if (!Array.isArray(state.cmpOrder)) state.cmpOrder = [];
+state.cmpOrder = state.cmpOrder.filter(k => state.cmp.includes(k)); state.cmp.forEach(k => { if (k && !state.cmpOrder.includes(k)) state.cmpOrder.push(k); });
+const cmpSlot = key => state.cmp.indexOf(key);
+function toggleCmp(key) {
+  const k = cmpSlot(key);
+  if (k >= 0) { state.cmp[k] = null; state.cmpOrder = state.cmpOrder.filter(x => x !== key); }
+  else { let free = state.cmp.indexOf(null); if (free < 0) { free = cmpSlot(state.cmpOrder.shift()); } state.cmp[free] = key; state.cmpOrder.push(key); }
+  save(); render();
+}
+function renderCompare() {
+  const host = document.getElementById("cmp");
+  host.querySelectorAll(".js-plotly-plot").forEach(p => Plotly.purge(p));
+  const ser = state.cmp.map((key, k) => key ? {key, r: ROWS.get(key), name: shortName(ROWS.get(key)), color: css("--" + SL[k]), cls: SL[k]} : null).filter(Boolean);
+  let h = `<div class="chead"><h2>Compare</h2>`;
+  if (!ser.length) { host.innerHTML = h + '<span class="hint">switch on up to three rows with the switch at the right end of each row; a fourth replaces the oldest</span></div>'; return; }
+  h += ser.map(s => `<button type="button" class="cchip ${s.cls}" data-key="${esc(s.key)}" title="remove from the comparison"><i class="dot"></i>${esc(s.name)} ×</button>`).join("") + "</div>";
+  const wide = isWide(), shown = D.metrics.filter(m => state.cols[m.key]), use = wide && shown.length ? shown : D.metrics;
+  h += `<div class="wrap"><table class="cv"><thead><tr><th></th>${D.splits.map(sp => `<th class="split" colspan="${use.length}">${esc(sp.short)}</th>`).join("")}</tr>`
+    + `<tr><th>method</th>${D.splits.map(() => use.map(m => `<th>${esc(m.label)}</th>`).join("")).join("")}</tr></thead><tbody>`;
+  const cols = D.splits.flatMap(sp => use.map(m => ({k: sp.tag + "_" + m.key, hi: m.higher, m: m.key})));
+  const best = Object.fromEntries(cols.map(c => { const v = ser.map(s => s.r.v[c.k]).filter(finite); return [c.k, v.length > 1 ? (c.hi ? Math.max(...v) : Math.min(...v)) : null]; }));
+  ser.forEach(s => { h += `<tr class="${s.cls}"><td class="name"><i class="dot"></i>${tag(s.r)}${esc(s.name)}</td>` + cols.map(c => { const v = s.r.v[c.k]; return `<td class="${finite(v) && v === best[c.k] ? "best" : ""}">${fmt(c.m, v)}</td>`; }).join("") + "</tr>"; });
+  h += "</tbody></table></div>";
+  h += state.tab === "quant" ? curvesHtml : '<div class="cards"><div class="empty">loading…</div></div>';
+  host.innerHTML = h;
+  host.querySelectorAll(".cchip").forEach(b => b.onclick = () => toggleCmp(b.dataset.key));
+  if (state.tab === "quant") drawCurves(host, ser); else drawSamples(host.querySelector(".cards"), ser);
 }
 
 // ---------- table
@@ -880,22 +959,25 @@ function render() {
     det.open = gi === 0 || state.openGroups.includes(gi) || anyOpen;
     const [th, tsub] = splitTitle(g.title);
     let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p><div class="wrap"><table><thead>`;
-    h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + "</tr>";
-    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + "</tr></thead><tbody>";
+    h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + '<th class="swh"></th></tr>';
+    h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
     let prev = null;
     rows.forEach((r, i) => {
       const div = prev === "static" && r.kind === "ours" ? " divider" : ""; prev = r.kind;
       const id = gi + ":" + r.i, isOpen = open.includes(id);
       h += `<tr class="row ${r.kind}${div}${r.retrain ? " retrain" : ""}${isOpen ? " open" : ""}" data-id="${id}" tabindex="0" role="button" aria-expanded="${isOpen}"><td class="name">${nameCell(r)}</td>`;
       cols.forEach(c => { const p = rk[c.k][i]; const cls = p != null ? ["g", "y", "r"][p] : (bl[c.k].has(i) ? "b" : ""); h += `<td class="${cls}">${fmt(c.k.slice(2), r.v[c.k])}</td>`; });
-      h += "</tr>";
-      if (isOpen) { h += `<tr class="xp"><td colspan="${cols.length + 1}"><div class="xbox" data-x="${id}"></div></td></tr>`; fills.push([id, r]); }
+      const ck = rowKey(r), cs = cmpSlot(ck);
+      h += `<td class="swc"><input type="checkbox" role="switch" class="tog${cs >= 0 ? " " + SL[cs] : ""}" data-key="${esc(ck)}"${cs >= 0 ? " checked" : ""} aria-label="compare ${esc(shortName(r))}"></td></tr>`;
+      if (isOpen) { h += `<tr class="xp"><td colspan="${cols.length + 2}"><div class="xbox" data-x="${id}"></div></td></tr>`; fills.push([id, r]); }
     });
     det.innerHTML = h + "</tbody></table></div>"; host.appendChild(det);
     det.addEventListener("toggle", () => { const og = new Set(state.openGroups); det.open ? og.add(gi) : og.delete(gi); state.openGroups = [...og]; save(); });
     det.querySelectorAll("tr.row").forEach(tr => { tr.onclick = () => toggle(tr.dataset.id); tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(tr.dataset.id); } }; });
     det.querySelectorAll("th button").forEach(b => b.onclick = e => { e.stopPropagation(); state.sort[gi] = state.sort[gi] === b.dataset.k ? null : b.dataset.k; save(); render(); });
   });
+  host.querySelectorAll("input.tog").forEach(t => { t.onclick = e => e.stopPropagation(); t.onkeydown = e => e.stopPropagation(); t.onchange = () => toggleCmp(t.dataset.key); });
+  renderCompare();
   fills.forEach(([id, r]) => { const box = host.querySelector(`.xbox[data-x="${id}"]`); if (box) (state.tab === "quant" ? fillQuant : fillQual)(box, r); });
   document.getElementById("schedBody").innerHTML = D.schedule.map(s => `<tr><td class="b">${esc(s.block)}</td><td>${esc(s.runs)}<br><small style="color:var(--muted)">${esc(s.sched)} · ${esc(s.why)}</small></td></tr>`).join("");
   document.getElementById("schedN").textContent = D.schedule.length + " blocks";
