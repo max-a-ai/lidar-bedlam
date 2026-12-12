@@ -500,8 +500,8 @@ def page(data: dict[str, Any]) -> str:
 </header>
 <main>
 <div class="queue" id="queue"></div>
-<div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span><span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo</span><span><span class="tag no">✗ kp</span>keypoints only</span></div>
 <div class="legend" id="unit"></div>
+<div class="legend" id="trendKey"></div>
 <div id="groups"></div>
 <section class="cmp" id="cmp" aria-live="polite"></section>
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
@@ -534,6 +534,13 @@ td.name small{font-size:12px}
 .tag{font-size:12px;padding:0 4px}
 .dot{border-radius:50%!important}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px}
+#unit .lk,#trendKey .lk{color:var(--muted)}#unit .ml,#trendKey .ml{color:var(--ink);white-space:pre-wrap}
+.legend.gk{padding:0 12px 6px}
+details.grp>summary{position:sticky;top:var(--hdr,80px);z-index:4}
+details.grp .wrap{overflow-x:clip}
+body.scroll details.grp .wrap{overflow-x:auto}
+details.grp thead{position:sticky;top:calc(var(--hdr,80px) + var(--sum,40px));z-index:3}
+details.grp thead th{background:var(--panel)}
 /* the frozen bar: title row, then the two tabs across the full width */
 header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(--panel);border-bottom:1px solid var(--rule);box-shadow:0 1px 6px rgba(0,0,0,.06)}
 .r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:3px 14px}
@@ -669,6 +676,8 @@ function splitTitle(t) { const i = t.indexOf(":"); if (i > 0) return [t.slice(0,
 function tag(r) { if (r.kind !== "ours" || r.labels == null) return ""; return r.labels === "" ? '<span class="tag no">✗ kp</span>' : `<span class="tag yes">✓ ${esc(r.labels)}</span>`; }
 const TREND = {u: ["↗", "improved at 4–5 of the last 5 evaluations"], s: ["→", "improved at 2–3 of the last 5 evaluations"], d: ["↘", "improved at 0–1 of the last 5 evaluations"]};
 function trendMark(r, k) { const t = r.tr && TREND[r.tr[k]]; return t && finite(r.v[k]) ? `<span class="tr" title="${t[1]}">${t[0]}</span>` : ""; }
+const SW = (v, t) => `<span><i class="sw" style="background:var(--${v}-bg)"></i>${t}</span>`;
+function groupKey(rows) { return `<div class="legend gk">${SW("g", "best")}${SW("y", "second")}${SW("r", "third")}${rows.some(r => r.kind === "static") && rows.some(r => r.kind === "ours") ? SW("b", "beats every pipeline") : ""}</div>`; }
 function shortName(r) { return r.short || splitName(r.label)[0]; }
 function nameCell(r) { return `${tag(r)}${esc(shortName(r))}`; }
 
@@ -978,7 +987,8 @@ function renderControls() {
 function render() {
   const wide = isWide(); document.body.classList.toggle("wide", wide);
   document.getElementById("stamp").textContent = D.stamp;
-  document.getElementById("unit").textContent = D.metrics.map(m => `${m.label} ${m.higher ? "↑" : "↓"}`).join("   ") + "   ·   ↓ lower is better, ↑ higher is better · mm, transl in m   ·   trend over the last 5 evaluations: ↗ improving, → flat, ↘ getting worse";
+  document.getElementById("unit").innerHTML = '<span class="lk">↑ higher is better · ↓ lower is better</span><span class="ml">' + D.metrics.map(m => `${esc(m.label)} ${m.higher ? "↑" : "↓"}`).join(" | ") + '</span><span class="lk">mm, transl in m</span>';
+  document.getElementById("trendKey").innerHTML = '<span class="lk">Trend over the last 5 evaluations</span><span class="ml">↗ improving | → flat | ↘ getting worse</span>';
   renderControls();
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
@@ -998,7 +1008,7 @@ function render() {
     const anyOpen = rows.some(r => open.includes(gi + ":" + r.i));
     det.open = gi === 0 || state.openGroups.includes(gi) || anyOpen;
     const [th, tsub] = splitTitle(g.title);
-    let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p><div class="wrap"><table><thead>`;
+    let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p>${groupKey(rows)}<div class="wrap"><table><thead>`;
     h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + '<th class="swh"></th></tr>';
     h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + '<th class="swh" title="compare up to three rows at the bottom">compare</th></tr></thead><tbody>';
     let prev = null;
@@ -1021,6 +1031,7 @@ function render() {
   fills.forEach(([id, r]) => { const box = host.querySelector(`.xbox[data-x="${id}"]`); if (box) (state.tab === "quant" ? fillQuant : fillQual)(box, r); });
   document.getElementById("schedBody").innerHTML = D.schedule.map(s => `<tr><td class="b">${esc(s.block)}</td><td>${esc(s.runs)}<br><small style="color:var(--muted)">${esc(s.sched)} · ${esc(s.why)}</small></td></tr>`).join("");
   document.getElementById("schedN").textContent = D.schedule.length + " blocks";
+  stick();
 }
 
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); history.replaceState(null, "", "#" + TABS[state.tab]); render(); });
@@ -1040,13 +1051,29 @@ document.getElementById("copy").onclick = () => {
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { ta.hidden = true; msg.textContent = "copied: paste it to your agent"; }, fallback); else fallback();
 };
 // Compact steps in when a full-width table overflows, and the previous settings return once the window is wide enough again
-function overflow() { let need = 0; document.querySelectorAll("#groups .wrap").forEach(w => { need = Math.max(need, w.scrollWidth - w.clientWidth); }); return need; }
+// how many pixels the widest table lacks: the table itself, or (fixed layout) text spilling out of its cells
+function overflow() {
+  let need = 0;
+  document.querySelectorAll("#groups .wrap").forEach(w => {
+    need = Math.max(need, w.scrollWidth - w.clientWidth);
+    const t = w.querySelector("table"); if (!t) return;
+    for (const tr of [t.tHead && t.tHead.rows[1], t.tBodies[0] && t.tBodies[0].rows[0]]) {
+      if (!tr) continue; let spill = 0; for (const c of tr.cells) spill += Math.max(0, c.scrollWidth - c.clientWidth); need = Math.max(need, spill);
+    }
+  });
+  return need;
+}
+function stick() {
+  const root = document.documentElement.style, bar = document.querySelector("header.bar"), sm = document.querySelector("details.grp>summary");
+  root.setProperty("--hdr", (bar ? bar.offsetHeight : 0) + "px"); root.setProperty("--sum", (sm ? sm.offsetHeight : 0) + "px");
+  document.body.classList.toggle("scroll", !isWide() && overflow() > 1);
+}
 function fit() {
   if (!state.back && isWide()) { const need = overflow(); if (need > 1) { state.back = {preset: state.preset, set: current(), w: window.innerWidth + need}; state.preset = COMPACT; apply(PRESETS[COMPACT]); save(); render(); } }
   else if (state.back && window.innerWidth >= state.back.w) { const b = state.back; state.back = null; state.preset = b.preset; apply(b.set); save(); render(); }
 }
 let fitTimer = 0;
-window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 120); });
+window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { fit(); stick(); }, 120); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 const themeWatch = new MutationObserver(render);
 themeWatch.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
@@ -1087,7 +1114,7 @@ async function download() {
   finally { dlBtn.disabled = false; setTimeout(() => { if (!dlBtn.disabled) dlBtn.textContent = "⤓"; }, 4000); }
 }
 dlBtn.onclick = download;
-render(); fit();
+render(); fit(); stick();
 }
 """
 
