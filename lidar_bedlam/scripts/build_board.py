@@ -344,14 +344,54 @@ def cached_meshes(
     return out
 
 
+# published rows -> their entry in the paper's bibliography
+BIB_KEYS = {
+    "HMR2.0 (4D Humans)": "goel2023humans4d",
+    "TokenHMR": "dwivedi2024tokenhmr",
+    "CameraHMR": "patel2025camerahmr",
+    "PromptHMR": "wang2025prompthmr",
+    "SAM 3D Body (DINOv3-H+)": "sam3dbody2025",
+    "LiDAR-HMR": "fan2025lidarhmr",
+    "Human3R": "chen2025human3r",
+    "LiDARCap (SLOPER4D-trained)": "li2022lidarcap",
+}
+
+
+def bib_entries(path: Path) -> dict[str, str]:
+    """BibTeX entries by key, verbatim, from a .bib file."""
+    if not path.exists():
+        return {}
+    text = path.read_text()
+    out: dict[str, str] = {}
+    for m in re.finditer(r"@\w+\s*\{\s*([^,\s]+)\s*,", text):
+        depth, i = 0, text.index("{", m.start())
+        for j in range(i, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            if depth == 0:
+                out[m.group(1)] = text[m.start() : j + 1]
+                break
+    return out
+
+
+def short_name(label: str, entry: str | None) -> str:
+    """Method name and year: ``SAM 3D Body (DINOv3-H+)`` -> ``SAM 3D Body
+    2025``; the parenthesis moves to the expanded row."""
+    head = label.split(" (")[0].strip()
+    year = re.search(r"\byear\s*=\s*[{\"]?(\d{4})", entry or "")
+    return f"{head} {year.group(1)}" if year else head
+
+
 def board_data(
     root: Path,
     baselines: Path,
     configs: Path,
     stamp: str,
     squeue: Path | None,
+    bib: Path = Path(".docs/latex-draft/refs.bib"),
 ) -> dict[str, Any]:
-    """The live board's data with a data file per drawable row."""
+    """The live board's data with a data file per drawable row, and for a
+    published row its short name and BibTeX entry."""
+    entries = bib_entries(bib)
     data = pb.page_data(root, baselines, stamp, squeue, configs)
     data.pop("curves", None)  # the per-row files carry full curves
     static = {label: folder for folder, label, _ in sb.STATIC_ROWS}
@@ -365,6 +405,10 @@ def board_data(
             else:
                 r["mid"] = None
             r["file"] = slug(r["mid"]) if r["mid"] else None
+            if r["kind"] == "static":
+                entry = entries.get(BIB_KEYS.get(r["label"], ""))
+                r["bib"] = entry
+                r["short"] = short_name(r["label"], entry)
             if r["kind"] == "static":
                 for k, v in r["v"].items():
                     if v is None:
@@ -393,9 +437,30 @@ def page(data: dict[str, Any]) -> str:
     <time class="when" id="stamp"></time>
     <h1>LiDAR-BEDLAM</h1>
     <div class="acts">
+      <button type="button" id="gear" aria-label="settings" title="settings" aria-expanded="false" aria-controls="settings">⚙</button>
       <button type="button" id="theme" aria-label="switch light or dark mode"></button>
       <button type="button" id="dl" aria-label="download as one HTML file" title="download as one HTML file">⤓</button>
     </div>
+  </div>
+  <div class="panel" id="settings" hidden>
+    <div class="pset"><span class="lab">preset</span><div class="presets" id="presets"></div><span class="mod" id="mod"></span></div>
+    <div class="pall"><button type="button" id="allOn">all on</button><button type="button" id="allOff">all off</button></div>
+    <fieldset class="cl"><legend>table values</legend>
+      <div class="row"><span class="lab">layout</span><span class="radios" id="layout"></span></div>
+      <div class="row"><span class="lab">narrow: one metric</span><span class="radios" id="metric"></span></div>
+      <div class="row"><span class="lab">full width: metrics</span><span class="boxes" id="cols"></span></div>
+      <div class="row"><span class="lab">rows</span><span class="boxes"><label><input type="checkbox" id="hideStatic">hide published pipelines</label><label><input type="checkbox" id="hideRetrain">hide rows to retrain</label></span></div>
+    </fieldset>
+    <fieldset class="cl"><legend>training curves · quantitative</legend>
+      <div class="row"><span class="lab">x axis</span><span class="radios" id="xaxis"></span></div>
+      <div class="row"><span class="lab">eval params</span><span class="boxes" id="params"></span></div>
+      <div class="row"><span class="lab">loss terms</span><span class="boxes" id="terms"></span></div>
+    </fieldset>
+    <fieldset class="cl"><legend>samples · qualitative</legend>
+      <div class="row"><span class="lab">overlays</span><span class="boxes"><label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label><label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label><label><input type="checkbox" id="cone"><i class="sw" style="background:var(--muted)"></i>camera cone and rays</label></span></div>
+    </fieldset>
+    <div class="pcopy"><button type="button" id="copy">copy current settings</button><span id="copied" aria-live="polite"></span></div>
+    <textarea id="copyText" readonly hidden aria-label="current settings"></textarea>
   </div>
   <div class="tabs" role="tablist" aria-label="view">
     <button role="tab" id="tab-quant" data-tab="quant">Quantitative</button>
@@ -403,28 +468,8 @@ def page(data: dict[str, Any]) -> str:
   </div>
 </header>
 <main>
-<section class="controls">
-  <div class="seg" id="metric" role="group" aria-label="metric"></div>
-  <div class="tools">
-    <label><input type="checkbox" id="wide"> all metrics side by side</label>
-    <label><input type="checkbox" id="hideRetrain"> hide rows to retrain</label>
-    <label><input type="checkbox" id="hideStatic"> hide published pipelines</label>
-    <span id="unit"></span>
-  </div>
-  <div class="ctl" id="ctl-quant">
-    <fieldset class="checks" id="params"><legend>eval params</legend></fieldset>
-    <fieldset class="checks" id="terms"><legend>loss terms</legend></fieldset>
-    <div class="seg mini-seg" id="xaxis" role="group" aria-label="x axis"><button data-x="step">steps</button><button data-x="epoch">epochs</button></div>
-  </div>
-  <div class="ctl" id="ctl-qual">
-    <label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label>
-    <label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label>
-    <label><input type="checkbox" id="cone"><i class="sw" style="background:var(--muted)"></i>camera cone and rays</label>
-    <span class="hint">at most three rows open; a fourth closes the oldest</span>
-  </div>
-  <div class="queue" id="queue"></div>
-</section>
-<div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span>· <span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo, <span class="tag no">✗ kp</span>keypoints only · click a row to open it · click a column to sort</span></div>
+<div class="queue" id="queue"></div>
+<div class="legend"><span><i class="sw" style="background:var(--g-bg)"></i>best</span><span><i class="sw" style="background:var(--y-bg)"></i>second</span><span><i class="sw" style="background:var(--r-bg)"></i>third</span><span><i class="sw" style="background:var(--b-bg)"></i>beats every pipeline</span><span><i class="sw" style="background:var(--grey-bg)"></i>to retrain</span><span><span class="tag yes">✓ v2</span>pseudo-GT mesh on Waymo</span><span><span class="tag no">✗ kp</span>keypoints only</span><span id="unit"></span></div>
 <div id="groups"></div>
 <details class="grp" id="sched"><summary>Retraining schedule<span class="n" id="schedN"></span></summary><div class="wrap"><table class="sched"><tbody id="schedBody"></tbody></table></div></details>
 <details class="grp"><summary><span class="t">Notes</span></summary><div class="notes">
@@ -443,6 +488,19 @@ STYLE = """
 :root{--s1:#2a78d6;--gtc:#1A2421;--lidar:#8A938F}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--s1:#3987e5;--gtc:#E7ECE9;--lidar:#7E8A85}}
 :root[data-theme="dark"]{--s1:#3987e5;--gtc:#E7ECE9;--lidar:#7E8A85}
+/* terminal ledger: one family, two weights, four sizes, square corners */
+body,h1,h3,.card h3,td,td.name,th,details.grp>summary,details.grp>summary .t small,tr.xp>td,tr.card td,table.sched td,.notes,button,input,textarea{font-family:"IBM Plex Mono",ui-monospace,monospace!important}
+body{font-size:13px}
+*{border-radius:0!important}
+h1{font-size:18px!important;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+details.grp>summary{font-size:15px;font-weight:600}
+details.grp>summary .t small,.desc,.legend,.fn,.why,.card .meta,.notes{font-size:12px!important}
+td,td.name,body.wide td.name{font-size:13px}
+th,body.wide th{font-size:12px;letter-spacing:.04em}
+td.name small{font-size:12px}
+.tag{font-size:12px;padding:0 4px}
+.dot{border-radius:50%!important}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px}
 /* the frozen bar: title row, then the two tabs across the full width */
 header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(--panel);border-bottom:1px solid var(--rule);box-shadow:0 1px 6px rgba(0,0,0,.06)}
 .r1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:8px 14px}
@@ -457,7 +515,33 @@ header.bar{position:sticky;top:0;z-index:10;margin-inline:-12px;background:var(-
 .tabs button+button{border-left:1px solid var(--rule)}
 .tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);background:var(--ground)}
 .tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
-.controls{display:grid;gap:8px;padding:10px 0 4px;border-bottom:1px solid var(--rule)}
+.r1{position:relative}
+header.bar{position:sticky}
+.panel{position:absolute;right:8px;top:48px;z-index:20;width:min(460px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
+.panel[hidden]{display:none}
+.panel .lab{color:var(--muted);min-width:9em;display:inline-block}
+.pset,.row{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
+.presets{display:flex;flex-wrap:wrap;gap:4px}
+.presets button,.pall button,.pcopy button,.radios button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
+.presets button[aria-pressed="true"],.radios button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.presets button:focus-visible,.pall button:focus-visible,.pcopy button:focus-visible,.radios button:focus-visible,.panel input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mod{color:var(--y-ink)}
+.pall{display:flex;gap:6px}
+.cl{border:1px solid var(--rule);margin:0;padding:6px 8px 8px;display:grid;gap:6px}
+.cl legend{padding:0 4px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+.radios,.boxes{display:flex;flex-wrap:wrap;gap:3px 10px;flex:1 1 220px}
+.boxes label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
+.pcopy{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);padding-top:8px}
+#copied{color:var(--muted)}
+#copyText{width:100%;min-height:90px;font-size:12px;background:var(--ground);color:var(--ink);border:1px solid var(--rule)}
+th .met{display:block;font-weight:400;color:var(--muted);letter-spacing:.02em;text-transform:none}
+.xfoot{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;border-top:1px dashed var(--rule);padding-top:6px}
+.xfoot .about{flex:1 1 260px;color:var(--muted);font-size:12px}
+.xfoot .about b{color:var(--ink);font-weight:600}
+.cite{border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;min-height:28px}
+.cite svg{width:14px;height:14px;fill:currentColor}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+pre.bib{margin:0;flex:1 1 100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--panel);border:1px solid var(--rule);padding:6px 8px}
 @media (max-width:560px){.r1{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h a" "w w"}.r1 h1{grid-area:h;text-align:left;font-size:1.15rem}.acts{grid-area:a}.when{grid-area:w}.acts button{width:34px;height:34px}}
 .ctl{display:none;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:.76rem;color:var(--muted)}
 body.t-quant #ctl-quant,body.t-qual #ctl-qual{display:flex}
@@ -499,7 +583,7 @@ const M = Object.fromEntries(D.metrics.map(m => [m.key, m]));
 const REC = ["mpjpe", "pa_mpjpe", "pve", "abs_mpjpe", "transl_err_m"];
 const TABS = {quant: "quantitative", qual: "qualitative"};
 const state = {tab: "quant", metric: "mpjpe", sort: {}, openGroups: [], hideRetrain: false, hideStatic: false, wide: null, queueOpen: false,
-  openQ: [], openL: [], on: {}, terms: {}, x: "step", gt: true, lidar: true, cone: true};
+  openQ: [], openL: [], on: {}, terms: {}, cols: {}, x: "step", gt: true, lidar: true, cone: true, preset: null};
 try { Object.assign(state, JSON.parse(localStorage.getItem("board") || "{}")); } catch (e) {}
 const fromHash = () => { const h = location.hash.slice(1); const t = Object.keys(TABS).find(k => TABS[k] === h); if (t) state.tab = t; };
 fromHash();
@@ -518,7 +602,8 @@ function beats(rows, k, hi) { const ref = rows.filter(r => r.kind === "static" &
 function splitName(label) { label = label.replace(/^ours · /, ""); let head = label, rest = ""; const cut = Math.min(...[label.indexOf(" ("), label.indexOf(", ")].filter(i => i > 0)); if (Number.isFinite(cut)) { head = label.slice(0, cut); rest = label.slice(cut).replace(/^[ ,(]+/, "").replace(/\)$/, ""); } if (head.length > 28) { const j = head.lastIndexOf(" · "); if (j > 8) { rest = head.slice(j + 3) + (rest ? " · " + rest : ""); head = head.slice(0, j); } } return [head, rest]; }
 function splitTitle(t) { const i = t.indexOf(":"); if (i > 0) return [t.slice(0, i), t.slice(i + 1).trim()]; const j = t.indexOf(" ("); if (j > 0) return [t.slice(0, j), t.slice(j + 2).replace(/\)$/, "")]; return [t, ""]; }
 function tag(r) { if (r.kind !== "ours" || r.labels == null) return ""; return r.labels === "" ? '<span class="tag no">✗ kp</span>' : `<span class="tag yes">✓ ${esc(r.labels)}</span>`; }
-function nameCell(r) { const [head, rest] = splitName(r.label); const sub = [rest, r.note].filter(Boolean).join(" · "); return `${tag(r)}${esc(head)}${sub ? `<small>${esc(sub)}</small>` : ""}`; }
+function shortName(r) { return r.short || splitName(r.label)[0]; }
+function nameCell(r) { return `${tag(r)}${esc(shortName(r))}`; }
 
 // one fetch per data file, shared by every row and both tabs
 const EMBED = (() => { const el = document.getElementById("files"); try { return el ? JSON.parse(el.textContent) : null; } catch (e) { return null; } })();
@@ -534,7 +619,7 @@ function load(name) {
 // ---------- shared plot helpers
 const CONFIG = {responsive: true, displaylogo: false, modeBarButtonsToRemove: ["toImage", "select2d", "lasso2d"]};
 const FLAT = {...CONFIG, displayModeBar: false};
-function base(extra) { return Object.assign({paper_bgcolor: css("--panel"), plot_bgcolor: css("--panel"), showlegend: false, font: {family: "IBM Plex Sans, system-ui, sans-serif", size: 10, color: css("--muted")}}, extra); }
+function base(extra) { return Object.assign({paper_bgcolor: css("--panel"), plot_bgcolor: css("--panel"), showlegend: false, font: {family: "IBM Plex Mono, ui-monospace, monospace", size: 10, color: css("--muted")}}, extra); }
 function ax(extra) { return Object.assign({gridcolor: css("--rule"), linecolor: css("--rule"), zeroline: false, tickfont: {size: 9}, nticks: 4}, extra); }
 function empty(el, text) { Plotly.purge(el); el.innerHTML = `<div class="empty">${esc(text)}</div>`; }
 function grid(R, C, gx, gy) { const w = (1 - gx * (C - 1)) / C, h = (1 - gy * (R - 1)) / R; return (ri, ci) => ({x0: ci * (w + gx), y1: 1 - ri * (h + gy), w, h}); }
@@ -588,12 +673,29 @@ function mini(r) {
   D.splits.forEach(s => { cells.push(`<span class="s">${esc(s.short)}</span>`); D.metrics.forEach(m => cells.push(`<span class="v">${fmt(m.key, r.v[s.tag + "_" + m.key])}</span>`)); });
   return `<div class="mini">${cells.join("")}</div>`;
 }
-function foot(r) { let h = ""; if (r.retrain) h += `<div class="why">retrain: ${esc(r.retrain)}</div>`; if (r.footnote) h += `<div class="fn">${esc(r.footnote)}</div>`; if (r.run) h += `<div class="fn">run ${esc(r.run)}</div>`; return h; }
+// the long description and the citation live at the bottom of an open row
+const QUOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h5l2-4V6H3v8h3zm10 0h5l2-4V6h-7v8h3z"/></svg>';
+function foot(r) {
+  const about = [], full = r.label.replace(/^ours · /, "");
+  if (full !== shortName(r)) about.push(`<b>${esc(full)}</b>`);
+  [r.note, r.footnote].filter(Boolean).forEach(t => about.push(esc(t)));
+  if (r.run) about.push("run " + esc(r.run));
+  if (r.retrain) about.push(`<span class="why">retrain: ${esc(r.retrain)}</span>`);
+  const cite = r.bib ? `<button type="button" class="cite" aria-expanded="false" title="BibTeX from the paper's refs.bib">${QUOTE}cite</button>` : "";
+  return about.length || cite ? `<div class="xfoot"><div class="about">${about.join(" · ")}</div>${cite}</div>` : "";
+}
+function bindFoot(box, r) {
+  const b = box.querySelector(".cite"); if (!b) return;
+  b.onclick = e => { e.stopPropagation(); let pre = box.querySelector("pre.bib");
+    if (pre) { pre.remove(); b.setAttribute("aria-expanded", "false"); return; }
+    pre = document.createElement("pre"); pre.className = "bib"; pre.textContent = r.bib; b.parentElement.appendChild(pre); b.setAttribute("aria-expanded", "true");
+    if (navigator.clipboard) navigator.clipboard.writeText(r.bib).then(() => { b.lastChild.textContent = "cite · copied"; }).catch(() => {}); };
+}
 function fillQuant(box, r) {
   box.innerHTML = (isWide() ? "" : mini(r)) + (r.kind === "ours" && r.file
     ? `<div class="xgrid"><div><div class="ph">train loss terms · rolling median</div><div class="plot lossf"><div class="empty">loading…</div></div></div>`
       + `<div><div class="ph">validation · rows: sets · columns: eval params · dashed: best published pipeline</div><div class="plot evalf"><div class="empty">loading…</div></div></div></div>`
-    : `<div class="fn">${r.kind === "static" ? "published pipeline: table values only, no training curves" : "reported numbers only"}</div>`) + foot(r);
+    : `<div class="fn">${r.kind === "static" ? "published pipeline: table values only, no training curves" : "reported numbers only"}</div>`) + foot(r); bindFoot(box, r);
   if (!(r.kind === "ours" && r.file)) return;
   load(r.file).then(d => {
     if (!box.isConnected) return;
@@ -659,7 +761,7 @@ function recTable(d) {
   return `<table class="mt"><thead><tr>${ks.map(k => `<th>${esc(M[k].label)}</th>`).join("")}</tr></thead><tbody><tr>${ks.map(k => `<td>${fmt(k, d && d.m[k])}</td>`).join("")}</tr></tbody></table>`;
 }
 function fillQual(box, r) {
-  box.innerHTML = (isWide() ? "" : mini(r)) + (r.file ? `<div class="cards"><div class="empty">loading…</div></div>` : `<div class="fn">reported numbers only: nothing to draw</div>`) + foot(r);
+  box.innerHTML = (isWide() ? "" : mini(r)) + (r.file ? `<div class="cards"><div class="empty">loading…</div></div>` : `<div class="fn">reported numbers only: nothing to draw</div>`) + foot(r); bindFoot(box, r);
   if (!r.file) return;
   Promise.all([load("shared.json"), load(r.file)]).then(([sh, d]) => {
     if (!box.isConnected) return;
@@ -699,28 +801,69 @@ function queueHtml() {
     if (np) h += `<div><span>${np} queued, waiting for nodes</span></div>`; h += "</div>"; }
   return h;
 }
+// ---------- settings: five presets, ad-hoc changes on top, copy for the agent
+const ALLM = D.metrics.map(m => m.key);
+const PRESETS = [
+  {name: "Overview", metric: "mpjpe", layout: "auto", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "transl_err_m", "map"], terms: ["loss"], samples: {gt: true, lidar: true, cone: true}},
+  {name: "Pose", metric: "mpjpe", layout: "auto", cols: ["mpjpe", "pa_mpjpe", "pve"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["mpjpe", "pa_mpjpe", "pve"], terms: ["loss", "joints3d", "body_pose", "global_orient", "betas", "kp2d"], samples: {gt: true, lidar: false, cone: false}},
+  {name: "Placement", metric: "transl_err_m", layout: "auto", cols: ["abs_mpjpe", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["abs_mpjpe", "transl_err_m"], terms: ["loss", "transl", "box3d"], samples: {gt: true, lidar: true, cone: true}},
+  {name: "Detection", metric: "map", layout: "auto", cols: ["map", "transl_err_m"], rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ["map"], terms: ["loss", "box3d", "box_conf"], samples: {gt: true, lidar: true, cone: true}},
+  {name: "Everything", metric: "mpjpe", layout: "auto", cols: ALLM, rows: {hideStatic: false, hideRetrain: false}, x: "step", eval: ALLM, terms: D.terms, samples: {gt: true, lidar: true, cone: true}},
+];
+const LAYOUT = {auto: null, narrow: false, full: true};
+function snap(P) {
+  return {metric: P.metric, layout: P.layout, cols: ALLM.filter(k => P.cols.includes(k)), rows: {hideStatic: !!P.rows.hideStatic, hideRetrain: !!P.rows.hideRetrain},
+    x: P.x, eval: ALLM.filter(k => P.eval.includes(k)), terms: D.terms.filter(n => P.terms.includes(n)), samples: {gt: !!P.samples.gt, lidar: !!P.samples.lidar, cone: !!P.samples.cone}};
+}
+function current() {
+  return snap({metric: state.metric, layout: state.wide === null ? "auto" : state.wide ? "full" : "narrow", cols: ALLM.filter(k => state.cols[k]),
+    rows: {hideStatic: state.hideStatic, hideRetrain: state.hideRetrain}, x: state.x, eval: ALLM.filter(k => state.on[k]),
+    terms: D.terms.filter(n => state.terms[n] !== false), samples: {gt: state.gt, lidar: state.lidar, cone: state.cone}});
+}
+function apply(P) {
+  state.metric = P.metric; state.wide = LAYOUT[P.layout]; state.x = P.x;
+  ALLM.forEach(k => { state.cols[k] = P.cols.includes(k); state.on[k] = P.eval.includes(k); });
+  D.terms.forEach(n => { state.terms[n] = P.terms.includes(n); });
+  Object.assign(state, P.rows, P.samples);
+}
+function setAll(on) {
+  ALLM.forEach(k => { state.cols[k] = on; state.on[k] = on; }); D.terms.forEach(n => { state.terms[n] = on; });
+  state.gt = state.lidar = state.cone = on; state.hideStatic = state.hideRetrain = false;
+}
+if (state.preset == null || !PRESETS[state.preset]) { state.preset = 0; apply(PRESETS[0]); }
+ALLM.forEach(k => { if (typeof state.cols[k] !== "boolean") state.cols[k] = true; });
+const radios = (id, opts, val, set) => { const el = document.getElementById(id);
+  el.innerHTML = opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === val}">${esc(l)}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { set(b.dataset.v); save(); render(); }); };
+const boxes = (id, opts, get, set) => { const el = document.getElementById(id);
+  el.innerHTML = opts.map(([v, l]) => `<label><input type="checkbox" data-v="${esc(v)}"${get(v) ? " checked" : ""}>${esc(l)}</label>`).join("");
+  el.querySelectorAll("input").forEach(i => i.onchange = () => { set(i.dataset.v, i.checked); save(); render(); }); };
 function renderControls() {
   document.body.classList.toggle("t-quant", state.tab === "quant"); document.body.classList.toggle("t-qual", state.tab === "qual");
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
-  const p = document.getElementById("params");
-  p.innerHTML = "<legend>eval params</legend>" + D.metrics.map(m => `<label><input type="checkbox" data-k="${m.key}"${state.on[m.key] ? " checked" : ""}>${esc(m.label)}</label>`).join("");
-  p.querySelectorAll("input").forEach(i => i.onchange = () => { state.on[i.dataset.k] = i.checked; save(); render(); });
-  const t = document.getElementById("terms");
-  t.innerHTML = "<legend>loss terms</legend>" + D.terms.map(n => `<label><input type="checkbox" data-k="${esc(n)}"${state.terms[n] !== false ? " checked" : ""}>${esc(n)}</label>`).join("");
-  t.querySelectorAll("input").forEach(i => i.onchange = () => { state.terms[i.dataset.k] = i.checked; save(); render(); });
-  document.querySelectorAll("#xaxis button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.x === state.x); b.onclick = () => { state.x = b.dataset.x; save(); render(); }; });
+  const pr = document.getElementById("presets");
+  pr.innerHTML = PRESETS.map((P, i) => `<button type="button" data-i="${i}" aria-pressed="${i === state.preset}">${i + 1} ${esc(P.name)}</button>`).join("");
+  pr.querySelectorAll("button").forEach(b => b.onclick = () => { state.preset = +b.dataset.i; apply(PRESETS[state.preset]); save(); render(); });
+  const modified = JSON.stringify(current()) !== JSON.stringify(snap(PRESETS[state.preset]));
+  document.getElementById("mod").textContent = modified ? "changed" : "";
+  radios("layout", [["auto", "auto (full from 800 px)"], ["narrow", "narrow"], ["full", "full width"]], current().layout, v => { state.wide = LAYOUT[v]; });
+  radios("metric", D.metrics.map(m => [m.key, m.label]), state.metric, v => { state.metric = v; });
+  boxes("cols", D.metrics.map(m => [m.key, m.label]), k => state.cols[k], (k, on) => { state.cols[k] = on; });
+  radios("xaxis", [["step", "steps"], ["epoch", "epochs"]], state.x, v => { state.x = v; });
+  boxes("params", D.metrics.map(m => [m.key, m.label]), k => state.on[k], (k, on) => { state.on[k] = on; });
+  boxes("terms", D.terms.map(n => [n, n]), n => state.terms[n] !== false, (n, on) => { state.terms[n] = on; });
+  for (const id of ["hideRetrain", "hideStatic", "gt", "lidar", "cone"]) { const el = document.getElementById(id); el.checked = state[id]; el.onchange = () => { state[id] = el.checked; save(); render(); }; }
 }
 function render() {
-  const wide = isWide(); document.body.classList.toggle("wide", wide); document.getElementById("wide").checked = wide;
+  const wide = isWide(); document.body.classList.toggle("wide", wide);
   document.getElementById("stamp").textContent = D.stamp;
   document.getElementById("unit").textContent = wide ? "mm unless stated; transl in m; mAP higher is better" : unit(state.metric);
   renderControls();
-  const seg = document.getElementById("metric"); seg.innerHTML = "";
-  D.metrics.forEach(m => { const b = document.createElement("button"); b.textContent = m.label; b.setAttribute("aria-pressed", m.key === state.metric); b.onclick = () => { state.metric = m.key; save(); render(); }; seg.appendChild(b); });
   const q = document.getElementById("queue"); q.innerHTML = queueHtml(); const qt = document.getElementById("qtog"); if (qt) qt.onclick = () => { state.queueOpen = !state.queueOpen; save(); render(); };
   const host = document.getElementById("groups");
   host.querySelectorAll(".js-plotly-plot").forEach(p => Plotly.purge(p)); host.innerHTML = "";
-  const cols = wide ? D.splits.flatMap(s => D.metrics.map(m => ({k: s.tag + "_" + m.key, hi: m.higher, label: m.label}))) : D.splits.map(s => ({k: s.tag + "_" + state.metric, hi: M[state.metric].higher, label: s.short}));
+  const shown = D.metrics.filter(m => state.cols[m.key]), use = wide && shown.length ? shown : [M[state.metric]];
+  const cols = D.splits.flatMap(s => use.map(m => ({k: s.tag + "_" + m.key, hi: m.higher, label: m.label})));
   const open = openList(), fills = [];
   D.groups.forEach((g, gi) => {
     let rows = g.rows.map((r, i) => ({...r, i}));
@@ -735,7 +878,7 @@ function render() {
     det.open = gi === 0 || state.openGroups.includes(gi) || anyOpen;
     const [th, tsub] = splitTitle(g.title);
     let h = `<summary><span class="t">${esc(th)}${tsub ? `<small>${esc(tsub)}</small>` : ""}</span><span class="n">${rows.length} rows</span></summary><p class="desc">${esc(g.desc)}</p><div class="wrap"><table><thead>`;
-    if (wide) h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${D.metrics.length}">${esc(s.short)}</th>`).join("") + "</tr>";
+    h += "<tr><th></th>" + D.splits.map(s => `<th class="split" colspan="${use.length}">${esc(s.short)}</th>`).join("") + "</tr>";
     h += "<tr><th>method</th>" + cols.map(c => `<th><button data-k="${c.k}">${esc(c.label)}${sortKey === c.k ? ' <span class="dir">▾</span>' : ""}</button></th>`).join("") + "</tr></thead><tbody>";
     let prev = null;
     rows.forEach((r, i) => {
@@ -758,8 +901,22 @@ function render() {
 
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); history.replaceState(null, "", "#" + TABS[state.tab]); render(); });
 window.addEventListener("hashchange", () => { fromHash(); render(); });
-for (const id of ["hideRetrain", "hideStatic", "gt", "lidar", "cone"]) { const el = document.getElementById(id); el.checked = state[id]; el.onchange = () => { state[id] = el.checked; save(); render(); }; }
-document.getElementById("wide").onchange = e => { state.wide = e.target.checked; save(); render(); };
+// settings panel: the gear opens it, a click outside or Escape closes it
+const gear = document.getElementById("gear"), panel = document.getElementById("settings");
+const showPanel = on => { panel.hidden = !on; gear.setAttribute("aria-expanded", on); };
+gear.onclick = e => { e.stopPropagation(); showPanel(panel.hidden); };
+panel.addEventListener("click", e => e.stopPropagation());
+document.addEventListener("click", () => showPanel(false));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { showPanel(false); gear.focus(); } });
+document.getElementById("allOn").onclick = () => { setAll(true); save(); render(); };
+document.getElementById("allOff").onclick = () => { setAll(false); save(); render(); };
+document.getElementById("copy").onclick = () => {
+  const text = "LiDAR-BEDLAM scoreboard settings: make this preset " + (state.preset + 1) + " (" + PRESETS[state.preset].name + ")\n"
+    + JSON.stringify({base: PRESETS[state.preset].name, ...current()}, null, 1);
+  const msg = document.getElementById("copied"), ta = document.getElementById("copyText");
+  const fallback = () => { ta.value = text; ta.hidden = false; ta.focus(); ta.select(); msg.textContent = "copy from the box below"; };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { ta.hidden = true; msg.textContent = "copied: paste it to your agent"; }, fallback); else fallback();
+};
 let lastAuto = window.innerWidth >= AUTO_WIDE_PX;
 window.addEventListener("resize", () => { const now = window.innerWidth >= AUTO_WIDE_PX; if (now !== lastAuto) { lastAuto = now; if (state.wide === null) render(); } });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
