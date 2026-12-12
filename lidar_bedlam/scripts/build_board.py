@@ -446,18 +446,18 @@ def page(data: dict[str, Any]) -> str:
     <div class="pset"><span class="lab">preset</span><div class="presets" id="presets"></div><span class="mod" id="mod"></span></div>
     <div class="pall"><button type="button" id="allOn">all on</button><button type="button" id="allOff">all off</button></div>
     <fieldset class="cl"><legend>table values</legend>
-      <div class="row"><span class="lab">layout</span><span class="radios" id="layout"></span></div>
-      <div class="row"><span class="lab">narrow: one metric</span><span class="radios" id="metric"></span></div>
-      <div class="row"><span class="lab">full width: metrics</span><span class="boxes" id="cols"></span></div>
-      <div class="row"><span class="lab">rows</span><span class="boxes"><label><input type="checkbox" id="hideStatic">hide published pipelines</label><label><input type="checkbox" id="hideRetrain">hide rows to retrain</label></span></div>
+      <div class="prow"><span class="lab">layout</span><span class="radios" id="layout"></span></div>
+      <div class="prow"><span class="lab">narrow: one metric</span><span class="radios" id="metric"></span></div>
+      <div class="prow"><span class="lab">full width: metrics</span><span class="boxes" id="cols"></span></div>
+      <div class="prow"><span class="lab">rows</span><span class="boxes"><label><input type="checkbox" id="hideStatic">hide published pipelines</label><label><input type="checkbox" id="hideRetrain">hide rows to retrain</label></span></div>
     </fieldset>
     <fieldset class="cl"><legend>training curves · quantitative</legend>
-      <div class="row"><span class="lab">x axis</span><span class="radios" id="xaxis"></span></div>
-      <div class="row"><span class="lab">eval params</span><span class="boxes" id="params"></span></div>
-      <div class="row"><span class="lab">loss terms</span><span class="boxes" id="terms"></span></div>
+      <div class="prow"><span class="lab">x axis</span><span class="radios" id="xaxis"></span></div>
+      <div class="prow"><span class="lab">eval params</span><span class="boxes" id="params"></span></div>
+      <div class="prow"><span class="lab">loss terms</span><span class="boxes" id="terms"></span></div>
     </fieldset>
     <fieldset class="cl"><legend>samples · qualitative</legend>
-      <div class="row"><span class="lab">overlays</span><span class="boxes"><label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label><label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label><label><input type="checkbox" id="cone"><i class="sw" style="background:var(--muted)"></i>camera cone and rays</label></span></div>
+      <div class="prow"><span class="lab">overlays</span><span class="boxes"><label><input type="checkbox" id="gt"><i class="sw" style="background:var(--gtc)"></i>ground truth</label><label><input type="checkbox" id="lidar"><i class="sw" style="background:var(--lidar)"></i>LiDAR returns</label><label><input type="checkbox" id="cone"><i class="sw" style="background:var(--muted)"></i>camera cone and rays</label></span></div>
     </fieldset>
     <div class="pcopy"><button type="button" id="copy">copy current settings</button><span id="copied" aria-live="polite"></span></div>
     <textarea id="copyText" readonly hidden aria-label="current settings"></textarea>
@@ -520,7 +520,7 @@ header.bar{position:sticky}
 .panel{position:absolute;right:8px;top:48px;z-index:20;width:min(460px,calc(100vw - 16px));max-height:calc(100vh - 70px);overflow:auto;background:var(--panel);border:1px solid var(--ink);box-shadow:4px 4px 0 var(--rule);padding:10px 12px;display:grid;gap:10px;font-size:12px}
 .panel[hidden]{display:none}
 .panel .lab{color:var(--muted);min-width:9em;display:inline-block}
-.pset,.row{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
+.pset,.prow{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:baseline}
 .presets{display:flex;flex-wrap:wrap;gap:4px}
 .presets button,.pall button,.pcopy button,.radios button{border:1px solid var(--rule);background:var(--ground);color:var(--ink);padding:3px 8px;font-size:12px;cursor:pointer;min-height:28px}
 .presets button[aria-pressed="true"],.radios button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
