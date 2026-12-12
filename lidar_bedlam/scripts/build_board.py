@@ -563,12 +563,14 @@ tr.xp>td{background:var(--ground)!important;white-space:normal;padding:8px 10px 
 .plot{min-width:0;background:var(--panel);border:1px solid var(--rule);border-radius:8px}
 .plot.evalf{height:330px}
 .empty{display:grid;place-items:center;color:var(--muted);font-size:.78rem;height:100%;min-height:60px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.cards{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(190px,1fr);gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px}
+.cards>.card{scroll-snap-align:start}
+.cards>.empty{grid-column:1/-1}
 .card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px;display:grid;gap:4px;min-width:0;align-content:start}
 .card h3{margin:0;font:500 .68rem "IBM Plex Mono",monospace;overflow-wrap:anywhere}
 .card .meta{font-size:.66rem;color:var(--muted)}.card .meta .warn{color:var(--r-ink)}
 .card .plot{border:0}
-.plot.img{aspect-ratio:1;width:100%}.plot.sc{height:240px}
+.plot.img{aspect-ratio:1;width:100%}.plot.sc{aspect-ratio:1;width:100%}
 body .card table.mt{table-layout:auto;width:100%}
 body .card table.mt th,body .card table.mt td{padding:2px 4px;font-size:.68rem;letter-spacing:0;text-align:right}
 body .card table.mt th{font-size:.56rem;border-top:0}
