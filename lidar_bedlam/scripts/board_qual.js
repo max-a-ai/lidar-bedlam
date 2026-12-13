@@ -14,7 +14,9 @@ const PLOT_H = 230;  // image and 3D view: the same height on every card
 const CONFIG = {responsive: true, displaylogo: false, modeBarButtonsToRemove: ["toImage", "select2d", "lasso2d"]}, FLAT = {...CONFIG, displayModeBar: false};
 const base = extra => Object.assign({paper_bgcolor: css("--panel"), plot_bgcolor: css("--panel"), font: {family: "IBM Plex Mono, monospace", size: 10, color: css("--ink")}, showlegend: false, height: PLOT_H, uirevision: "keep"}, extra);
 const state = {gt: true, lidar: true, cone: true, on: {}};
-const HOME = {up: {x: 0, y: -1, z: 0}, eye: {x: 0.6, y: -0.85, z: -2.9}};
+// side view: the camera's forward axis (z) runs left to right on screen, y down is down
+const HOME = {up: {x: 0, y: -1, z: 0}, center: {x: 0, y: 0, z: 0}, eye: {x: 1.9, y: -0.7, z: 0}};
+const HALF = 1.5; // the 3D box: 3 x 3 x 3 m around the label's pelvis
 // touch screens: no Plotly toolbar (switching its tools lost the view); one finger rotates, buttons zoom
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const SCENE_CONFIG = TOUCH ? {responsive: true, displayModeBar: false, scrollZoom: false} : null;
@@ -75,8 +77,13 @@ function sceneFig(s, list) {
   }
   if (state.lidar && s.points) { const p = xyz(s.points, s.centre); tr.push({type: "scatter3d", mode: "markers", x: p.x, y: p.y, z: p.z, name: `LiDAR returns fed to the model (${s.n_points})`, marker: {size: 1.8, color: css("--lidar"), opacity: 0.9}, hoverinfo: "name"}); }
   if (state.cone) tr.push(...cone(s, list));
-  const a = t => ({title: {text: t, font: {size: 9}}, color: css("--muted"), gridcolor: css("--rule"), zerolinecolor: css("--rule"), backgroundcolor: css("--panel"), showbackground: true, tickfont: {size: 8}, nticks: 4});
-  return [tr, base({scene: {aspectmode: "data", xaxis: a("x right"), yaxis: a("y down"), zaxis: a("z forward"), camera: HOME, dragmode: "turntable", uirevision: "keep"}, margin: {l: 0, r: 0, t: 0, b: 0}})];
+  // pelvis at (0, 0, 0); everything further than HALF from it is clipped, so the camera
+  // and its rays enter the box from the left
+  const P = [0, 1, 2].map(i => s.centre[i] + ((s.pelvis || [0, 0, 0])[i] || 0));
+  const shift = (v, o) => v && v.map(q => q == null ? q : q - o);
+  tr.forEach(t => { t.x = shift(t.x, P[0]); t.y = shift(t.y, P[1]); t.z = shift(t.z, P[2]); });
+  const a = t => ({title: {text: t, font: {size: 9}}, range: [-HALF, HALF], autorange: false, color: css("--muted"), gridcolor: css("--rule"), zerolinecolor: css("--rule"), backgroundcolor: css("--panel"), showbackground: true, tickfont: {size: 8}, nticks: 4});
+  return [tr, base({scene: {aspectmode: "cube", xaxis: a("x right (m)"), yaxis: a("y down (m)"), zaxis: a("z forward (m)"), camera: HOME, dragmode: "turntable", uirevision: "keep"}, margin: {l: 0, r: 0, t: 0, b: 0}})];
 }
 function recTable(list) {
   const ks = REC.filter(k => state.on[k] !== false), named = list.length > 1;

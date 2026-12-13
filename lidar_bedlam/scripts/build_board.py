@@ -164,6 +164,17 @@ def _local_path(value: str) -> str:
     return str(Path(os.environ.get("DATA_ROOT", DEFAULT_DATA_ROOT)) / tail)
 
 
+def _pelvis(rec: dict[str, Any], centre: np.ndarray) -> np.ndarray:
+    """The label's pelvis: SMPL joint 0, on Waymo's 15 joints (index 0 is
+    the nose) the hip centre as in ``metrics.protocol``, else the joint
+    centre."""
+    j, ok = rec["joints3d"], rec["joints3d_valid"]
+    conv = rec["joint_convention"]
+    if conv in ("waymo15", "1"):
+        return np.asarray((j[4] + j[10]) / 2.0) if ok[4] and ok[10] else centre
+    return np.asarray(j[0]) if ok[0] else centre
+
+
 def shared_samples(
     configs: Path, smpl: SmplModel
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
@@ -192,6 +203,7 @@ def shared_samples(
             rec = index.row(key)
             gt_joints = rec["joints3d"][rec["joints3d_valid"]]
             centre = gt_joints.mean(0)
+            pelvis = _pelvis(rec, centre)
             pts = batch["points"][b].double().numpy()
             pts = pts[batch["points_valid"][b].numpy().astype(bool)]
             gt_mesh = smpl.forward(rec["smpl"])[0] if rec["has_smpl"] else None
@@ -202,6 +214,7 @@ def shared_samples(
                     "image": _jpeg(rec["image"]),
                     "K": np.round(rec["intrinsics"], 4).tolist(),
                     "centre": np.round(centre, 4).tolist(),
+                    "pelvis": np.round(pelvis - centre, 4).tolist(),
                     "points": _b64_mm(pts, centre)[0],
                     "n_points": len(pts),
                     "gt_mesh": _b64_mm(gt_mesh, centre)[0]
@@ -421,6 +434,41 @@ def best_values(
     return sb.average(found), step
 
 
+SOURCE_NAMES = {
+    "waymo": "Waymo",
+    "sloper4d": "SLOPER4D",
+    "threedpw": "3DPW",
+    "synth": "BEDLAM synthetic",
+    "lidarhuman26m": "LiDARHuman26M",
+}
+
+
+def run_notes(root: Path, run: str, configs: Path) -> str:
+    """What sets the run apart: its training data mix (share of every
+    batch), plus warm start and modality dropout when it uses them."""
+    try:
+        cfg = model_config(root / "ckpt" / run, run, configs)
+    except (OSError, TypeError, ValueError, KeyError):
+        return ""
+    total = sum(s.weight for s in cfg.data.train) or 1.0
+    mix = " · ".join(
+        f"{SOURCE_NAMES.get(s.name, s.name)} {100 * s.weight / total:.0f}%"
+        + (f" ({s.max_shards} shards)" if s.max_shards else "")
+        for s in cfg.data.train
+    )
+    out = [f"Data: {mix}"]
+    if cfg.init_from:
+        out.append(f"warm start from {Path(cfg.init_from).parent.name}")
+    if cfg.data.drop_image_p or cfg.data.drop_points_p:
+        out.append(
+            f"drops image {cfg.data.drop_image_p:.0%} / points "
+            f"{cfg.data.drop_points_p:.0%} of samples"
+        )
+    if cfg.model.gate_mode != "learned":
+        out.append(f"gate {cfg.model.gate_mode}")
+    return ". ".join(out)
+
+
 def last_step(root: Path, run: str) -> int | None:
     """Step of the run's last-checkpoint eval, if there is one."""
     ev = root / "eval" / f"{run}-last.json"
@@ -520,30 +568,18 @@ def payload(
             if not ours:
                 r["short"] = short_name(r["label"], entry)
             values = {k: _num(v) for k, v in r["v"].items()}
-            details = {
-                k: v
-                for k, v in {
-                    "run": r["run"],
-                    "note": r["note"],
-                    "footnote": r["footnote"],
-                    "retrain": r["retrain"],
-                }.items()
-                if v
-            }
+            notes = (
+                run_notes(root, r["run"], configs)
+                if ours and r["run"]
+                else r["footnote"]
+            )
+            details = {"notes": notes} if notes else {}
             ckpt = None
             if ours and r["run"]:
                 best = best_values(root, runs_of.get(r["label"], [r["run"]]))
                 if best:
-                    last = values
                     values = {k: _num(v) for k, v in best[0].items()}
-                    ckpt = {
-                        "step": best[1],
-                        "other": {
-                            "name": "last",
-                            "step": last_step(root, r["run"]),
-                            "v": last,
-                        },
-                    }
+                    ckpt = {"step": best[1], "of": last_step(root, r["run"])}
                 else:
                     details["checkpoint"] = (
                         "last (no best-checkpoint eval yet)"
