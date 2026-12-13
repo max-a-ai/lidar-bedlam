@@ -443,6 +443,27 @@ SOURCE_NAMES = {
 }
 
 
+def samples_per_epoch(root: Path, run: str, batch: int) -> str:
+    """Training samples in one epoch (one pass over every training
+    record), from the run's logged step -> epoch ratio: the trainer rounds
+    steps per epoch up, so the count is exact to within one batch."""
+    path = root / "runs" / run / "metrics.jsonl"
+    if not path.exists():
+        return ""
+    step = epoch = 0.0
+    for ln in path.read_text().splitlines():
+        try:
+            row = json.loads(ln)
+        except json.JSONDecodeError:
+            continue
+        if row.get("train/epoch") and row.get("step"):
+            step, epoch = float(row["step"]), float(row["train/epoch"])
+    if epoch <= 0:
+        return ""
+    steps = round(step / epoch)
+    return f"{steps * batch:,} samples per epoch ({steps:,} steps × {batch:,})"
+
+
 def run_notes(root: Path, run: str, configs: Path) -> str:
     """What sets the run apart: its training data mix (share of every
     batch), plus warm start and modality dropout when it uses them."""
@@ -457,6 +478,9 @@ def run_notes(root: Path, run: str, configs: Path) -> str:
         for s in cfg.data.train
     )
     out = [f"Data: {mix}"]
+    per_epoch = samples_per_epoch(root, run, cfg.optim.batch_size)
+    if per_epoch:
+        out.append(per_epoch)
     if cfg.init_from:
         out.append(f"warm start from {Path(cfg.init_from).parent.name}")
     if cfg.data.drop_image_p or cfg.data.drop_points_p:
