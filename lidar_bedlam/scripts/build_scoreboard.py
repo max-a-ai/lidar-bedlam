@@ -236,6 +236,35 @@ GROUPS: list[Group] = [
                 ["m-main-kp-shape-40k-000"],
             ),
         ],
+    ),
+    Group(
+        "Paper reruns on the main recipe (2026-12-14)",
+        "Every table and figure of the RA-L paper retrained on the main "
+        "recipe m-mix90-v3-40k (90 % BEDLAM, Waymo pseudo-GT v3, 40k fixed "
+        "steps, last checkpoint reported): data mixture, synthetic share and "
+        "pool size, input streams and gate, Waymo label source, sensor "
+        "dropout warm-started from the main model.",
+        [
+            ("main: mix90, pseudo-GT v3, 40k", ["m-mix90-v3-40k-000"]),
+            ("synthetic only", ["p-synth-only-000"]),
+            ("real only", ["p-real-only-000"]),
+            ("50 % synthetic", ["p-ratio-50-000"]),
+            ("60 % synthetic", ["p-ratio-60-000"]),
+            ("70 % synthetic", ["p-ratio-70-000"]),
+            ("80 % synthetic", ["p-ratio-80-000"]),
+            ("pool 2x", ["p-scale-2x-000"]),
+            ("pool 4x", ["p-scale-4x-000"]),
+            ("pool 8x", ["p-scale-8x-000"]),
+            ("pool 16x", ["p-scale-16x-000"]),
+            ("pool 32x", ["p-scale-32x-000"]),
+            ("image only", ["p-image-only-000"]),
+            ("LiDAR only", ["p-lidar-only-000"]),
+            ("gate fixed 0.5", ["p-gate-fixed-000"]),
+            ("Waymo keypoints only", ["p-labels-kp-000"]),
+            ("Waymo pseudo-GT v2", ["p-labels-v2-000"]),
+            ("sensor dropout 0.3, warm, 5k", ["p-drop-p30-warm-000"]),
+            ("camera only reference, 5k", ["p-cam-only-000"]),
+        ],
         pending=True,
     ),
     Group(
