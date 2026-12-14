@@ -20,9 +20,9 @@ gantt
     dateFormat  YYYY-MM-DD
     axisFormat  %d.%m.
     section Experiments
-    Shape-fix tests, v3 headline runs (40k)  :active, e1, 2026-12-09, 2026-12-12
-    Pick main, rerun data and scaling on it  :        e2, 2026-12-12, 2026-12-22
-    Fusion ablations, runtime table           :        e3, 2026-12-14, 2026-12-23
+    Shape-fix tests, v3 headline runs (40k)  :done,   e1, 2026-12-09, 2026-12-12
+    Paper reruns on mix90-v3-40k (18 runs)   :active, e2, 2026-12-14, 2026-12-21
+    Runtime table                             :        e3, 2026-12-15, 2026-12-23
     section Housekeeping
     Extend the Helma workspace (expires 14.01.) :crit, h1, 2026-12-09, 2026-12-16
     section Paper
@@ -295,6 +295,43 @@ rotations, translation via crop intrinsics), differentiable SMPL, 3D box;
 `notebooks/capabilities.ipynb` (now `notebooks/000-capabilities.ipynb`).
 
 ## Experiments
+
+### 2026-12-14 — main model fixed: m-mix90-v3-40k-000; paper reruns
+All five runs of 2026-12-09 finished (jobs 1590327, 1590328) and were
+evaluated on the full test sets (job 1613633). MPJPE in mm, best / last
+checkpoint:
+
+| run | Waymo | SLOPER4D | 3DPW | Waymo mAP |
+|---|---|---|---|---|
+| m-boxhead-kp-shape-000 (prior 0.01, 15k) | 64.2 / 63.4 | 44.2 / 46.1 | 47.4 / 47.6 | 0.676 / 0.632 |
+| m-boxhead-kp-shape10-000 (prior 0.1, 15k) | 64.6 / 65.0 | 46.6 / 48.1 | 47.5 / 47.5 | 0.636 / 0.638 |
+| m-main-v3-40k-000 | 60.2 / 66.6 | 42.4 / 46.3 | 49.5 / 52.1 | 0.633 / 0.609 |
+| **m-mix90-v3-40k-000** | 60.4 / **59.2** | **38.3** / 40.9 | 47.0 / 46.6 | 0.651 / 0.643 |
+| m-main-kp-shape-40k-000 | 62.8 / 66.4 | 42.3 / 46.3 | 48.3 / 50.0 | 0.651 / 0.602 |
+
+Decision (user, 2026-12-14): **m-mix90-v3-40k-000 is the paper's main
+model**, target **RA-L, 8 pages**. The paper reports the *last*
+checkpoint of every run: Waymo val is also the Waymo test set, so picking
+the best checkpoint on it would select on the test data. mix90 is the
+only 40k recipe whose last checkpoint is not worse than its best; the
+75 % mixture still drifts by 4-6 mm. The shape prior costs 2-4 mm on
+Waymo against v3 labels and stays out. |beta| on Waymo is not printed by
+`eval_runs` yet; still to read.
+
+Every table and figure is retrained on the main recipe (configs
+`p_*.yaml`, generated from `m_mix90_v3_40k.yaml`; real share always split
+Waymo 15.2 / SLOPER4D 70.0 / 3DPW 14.8 %):
+
+- data table: `p-synth-only`, `p-real-only`, `p-ratio-50`
+- scaling, share axis: `p-ratio-50/60/70/80` + main (90)
+- scaling, pool axis: `p-scale-2x/4x/8x/16x/32x` + main (85x)
+- streams and gate: `p-image-only`, `p-lidar-only`, `p-gate-fixed` + main (learned)
+- Waymo labels: `p-labels-kp`, `p-labels-v2` + main (v3)
+- sensor dropout: `p-drop-p30-warm` (5k, init from main last.pt), `p-cam-only` (5k)
+
+Dropped for 8 pages: the prior-gate row, the 75 %-mixture box/label rows,
+the published-fit label rows. The loss-term table moves to the
+supplementary material unchanged (old recipe, said so in its caption).
 
 ### 2026-12-09 — keypoint-only Waymo leaves body shape unsupervised; new runs
 The sample board showed pear-shaped bodies on Waymo for four of the five
@@ -1519,9 +1556,10 @@ whose placement is competitive.
 
 ## Publication sprint (to 2027-01-20)
 
-- [ ] Read the two 15k shape-prior tests; if |beta| on Waymo stays near 3 without losing MPJPE, the prior goes into every keypoint-only recipe.
-- [ ] Read the three 40k runs; pick the paper's main (v3 labels unless the kp + prior twin wins); compare against `m-boxhead-v3-000` (current Table 1 main).
-- [ ] Rerun the data mixture (Table 2) and scaling (Figure scaling) on the chosen recipe: the current rows are keypoint-only Waymo, 80k with early stop.
+- [x] Read the two 15k shape-prior tests: MPJPE 64-65 mm, worse than v3 labels; the prior stays out (|beta| still to read).
+- [x] Read the three 40k runs; main = `m-mix90-v3-40k-000` (2026-12-14, last checkpoint 59.2 / 40.9 / 46.6 mm).
+- [ ] Paper reruns on the main recipe: 18 `p-*` runs (data, share, pool, streams, labels, dropout); evaluate last.pt of each and refill the tables.
+- [ ] Print |beta| on Waymo in `eval_runs` and read it for the main model and the 2026-12-09 runs.
 - [ ] Resolve the Table 1 Waymo mAP mismatch (0.636 scoreboard vs 0.50 local re-eval).
 - [ ] Runtime table of the fusion model on the 4090; Orin numbers for the LiDAR-HMR port.
 - [ ] Extend the Helma workspace before 2027-01-14.
